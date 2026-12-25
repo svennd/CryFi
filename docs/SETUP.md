@@ -27,26 +27,26 @@ Replace SERIAL with the identifier of an authorized device marked `device`. Choo
 
 ## Pair and listen
 
-1. Install the same version of CryFi on both phones. Allow notifications and, if requested, local network access. Allow microphone access on the baby phone. Use a trusted Wi-Fi network without client isolation. An internet uplink is unnecessary.
-2. On the baby phone tap **Open pairing for five minutes**. Keep the private, single-use QR code visible.
-3. On an unpaired parent phone tap **Scan QR code**, grant camera access when asked and center the entire baby code in the frame. Pairing starts automatically. The scanner closes on success, cancellation, leaving the app or a 60-second timeout. If the camera is unavailable, enter the full private string and tap **Pair with baby**. Avoid cloud clipboards and messaging services. Already paired devices skip scanning. If the acknowledgement was lost, retry authentication with Start. If that fails, remove the pairing on both phones and repeat. Changing addresses does not change the pinned identity.
-4. Start monitoring on the baby phone, then on the parent. Verify live sound, current battery status, output route and **Test alarm**. If discovery fails, stop the parent and open **Settings → Device → Paired phones → Manual connection** and enter the IP and port from **Settings → Advanced → Diagnostics** on the baby phone, separated by a vertical bar. Clear this override to return to discovery. The port can change after restarting the baby service.
+1. Install the same version of CryFi on both phones. Permissions are requested when you show or scan the pairing code: notifications and, if requested, local network access on both phones, the microphone on the baby phone and the camera on the parent. Use a trusted Wi-Fi network without client isolation. An internet uplink is unnecessary.
+2. On the baby phone tap **Show pairing code**. Keep the private, single-use QR code visible. Its border empties over five minutes, turning yellow at half time and red in the last minute.
+3. On an unpaired parent phone tap **Scan QR code**, grant camera access when asked and center the entire baby code in the frame. Pairing starts automatically. The scanner closes on success, cancellation, leaving the app or a 60-second timeout. A parent phone needs a working rear camera to pair. Already paired devices skip scanning. If the acknowledgement was lost, retry authentication with Start. If that fails, remove the pairing on both phones and repeat. Changing addresses does not change the pinned identity.
+4. Both phones confirm the pairing and offer **Start monitoring**. The order does not matter. The first time, the parent asks whether you hear the baby phone, then plays the alarm. **Later** repeats these questions the next time you open the app. Verify live sound, current battery status, output route and **Test alarm**. If discovery fails, stop the parent and open **Settings → Advanced → Manual connection** and enter the IP and port from **Settings → Checks and tests → Diagnostics** on the baby phone, separated by a vertical bar. Clear this override to return to discovery. The port can change after restarting the baby service.
 5. The baby waits for an authenticated parent before opening the microphone. Both services have a notification with Stop. Stop the parent first to avoid a loss alarm. After force-stop or reboot, reopen the app and start explicitly.
 6. Verify Wi-Fi interruption and recovery with both screens locked. Check DND, notification channel sounds, Bluetooth, media and alarm volume and manufacturer battery restrictions. Acknowledgement pauses failure alerts for 30 seconds. A missing or stalled stream should warn within five seconds under normal scheduling. This target needs physical measurement.
 
 ### Several parent phones
 
-One baby phone accepts up to four paired parents, and all of them can listen at once. On the baby phone open **Settings → Device → Paired phones** and tap **Add parent phone**. Each parent needs a fresh code. The list shows a pairing ID and connection state for each phone. Match the ID with the one on the parent's own **Paired phones** screen, then use **Rename phone** to tell them apart.
+One baby phone accepts up to four paired parents, and all of them can listen at once. On the baby phone open **Settings → Device → Paired phones** and tap **Add parent phone**. Each parent needs a fresh code. The list shows each phone and whether it is connected. Use **Rename** to tell them apart. If there are several phones and some have no name, those show an ID. Match it with the ID on the parent's own **Paired phones** screen.
 
-**Remove pairing** on the baby phone revokes that parent immediately, even during monitoring. If it was listening, it may sound a loss alarm. Other parents stay connected. Removing the pairing on a parent only makes that phone forget the baby, so remove it on the baby phone too. The parent must stop monitoring first.
+**Remove** on the baby phone revokes that parent immediately, even during monitoring. If it was listening, it may sound a loss alarm. Other parents stay connected. Removing the pairing on a parent only makes that phone forget the baby, so remove it on the baby phone too. The parent must stop monitoring first.
 
 ### Before the first connection
 
-After Start, the parent shows **Waiting for the baby phone** without connection warnings until it first authenticates. It keeps waiting silently if the baby phone is off, unreachable or no longer accepts this pairing. Always wait for **Monitoring** before relying on it. After the first connection, the loss alarm remains active through reconnects until you stop monitoring.
+After Start, the parent shows **Not listening yet** in amber, without connection warnings, until it first authenticates. It keeps waiting silently if the baby phone is off, unreachable or no longer accepts this pairing. Always wait for the green **Monitoring** button before relying on it. **Listening started** plays once at that moment. Change or disable it under **Alert sounds**. After the first connection, the loss alarm remains active through reconnects until you stop monitoring.
 
 ### Setup and appearance
 
-Open the gear icon and choose **Appearance** for Follow system, Light or Night. Use **Device → Setup checks** to review Wi-Fi, permissions, notifications and the listening tests. The media volume slider changes this phone’s system media volume. **Advanced → Diagnostics** shows recent audio and heartbeat ages, playback progress, output route and buffer information while listening. Tap the power symbol to start. Tap again and confirm to stop.
+Open the gear icon and choose **Appearance** for Follow system, Light or Night. Use **Checks and tests → Setup checks** to review Wi-Fi, permissions, notifications and the listening tests. While the app is open, the volume buttons control the baby sound. The parent phone warns when it is muted or at 20% or less. **Checks and tests → Diagnostics** shows recent audio and heartbeat ages, playback progress, output route and buffer information while listening. Tap the power symbol to start. Tap again and confirm to stop. A hollow button means nobody is listening. It turns solid green once live sound plays.
 
 See the [design guide and example screens](DESIGN_SYSTEM.md).
 
@@ -62,7 +62,7 @@ On the parent phone open **Settings → Alerts → Alert sounds**. Tap an event 
 
 Connection loss (including stalled audio and missing heartbeats), microphone failure and playback failure each have a separate channel. These alarms repeat every eight seconds while unresolved unless temporarily silenced. Critical battery has its own one-time warning when either phone falls below 10%. A red warning identifies disabled or silent critical channels. Check audibility with the phone locked.
 
-Low battery, charger removal, drain while plugged in, sound activity and recovery each have an independent switch. Recovery is off by default and plays once after an alarm clears and live audio is stable. A new session starts quietly.
+Low battery, charger removal, drain while plugged in, sound activity, recovery and listening started each have an independent switch. Recovery is off by default and plays once after an alarm clears and live audio is stable. A new session starts quietly.
 
 On upgrade, connection loss keeps the original failure channel and low battery keeps the original events channel. New channels inherit the corresponding alarm or event settings, including silent choices. Fresh installs use Android’s default alarm for critical alerts and notification sound for other events. Select distinct tones for the events you want to tell apart.
 
@@ -71,7 +71,7 @@ See [protocol](PROTOCOL.md), [security](SECURITY.md), [USB provisioning](PROVISI
 ## Local audio test
 
 1. Set a comfortable media volume and check where playback will go. Choose either role.
-2. Choose **Settings → Device → Local audio test** and tap **Start audio test**. If prompted, allow microphone access, then tap Start again.
+2. Choose **Settings → Checks and tests → Local audio test** and tap **Start audio test**. If prompted, allow microphone access, then tap Start again.
 3. Speak during the three-second microphone phase. Watch the RMS and peak values change. They measure digital levels relative to full scale, with a display floor of −96 dBFS.
 4. The microphone stops before playback. Listen for clear speech without gaps or repeated syllables. Verify the microphone indicator clears. A completed test cannot establish audibility.
 5. Repeat and tap **Stop test** during capture and playback. Check that leaving the app or locking the phone cancels the test. Try denying permission and muting media volume. Confirm the test reports a problem and can be restarted.

@@ -23,6 +23,7 @@ class AlertsTest {
         val defaults = Settings()
         assertFalse(defaults.restored)
         assertFalse(defaults.alerts)
+        assertTrue(defaults.connected)
         for (event in Alert.entries) {
             val changed = event.setEnabled(defaults,!event.enabled(defaults))
             assertEquals(defaults.playbackOnly(),changed.playbackOnly())
@@ -37,6 +38,8 @@ class AlertsTest {
     @Test fun faultChangesAndRecoveryAreRoutedOnce() {
         val router = AlarmRouting()
         assertNull(router.update(Phase.STARTING,false))
+        assertNull(router.update(Phase.BUFFERING,false))
+        assertEquals(Alert.CONNECTED,router.update(Phase.LIVE,false))
         assertNull(router.update(Phase.LIVE,false))
         assertNull(router.update(Phase.HEARTBEAT,false))
         assertNull(router.update(Phase.LIVE,false))
@@ -47,6 +50,13 @@ class AlertsTest {
         assertEquals(Alert.PLAYBACK,router.update(Phase.OUTPUT,true))
         assertEquals(Alert.PLAYBACK,router.update(Phase.BUFFERING,true))
         assertEquals(Alert.RESTORED,router.update(Phase.LIVE,false))
+        assertNull(router.update(Phase.LIVE,false))
+    }
+
+    @Test fun firstSoundAfterAnEarlyFaultIsAConnection() {
+        val router = AlarmRouting()
+        assertEquals(Alert.CONNECTION,router.update(Phase.AUDIO,true))
+        assertEquals(Alert.CONNECTED,router.update(Phase.LIVE,false))
         assertNull(router.update(Phase.LIVE,false))
     }
 }

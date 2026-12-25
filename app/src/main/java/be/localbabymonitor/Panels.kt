@@ -14,9 +14,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.drawscope.Stroke
 import be.localbabymonitor.audio.Mode
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -27,6 +35,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.*
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import be.localbabymonitor.monitoring.*
@@ -43,8 +52,16 @@ fun now(): Long {
     return clock
 }
 
+/** Green, amber from half time and red for the last minute. */
+internal fun pairingTone(left: Long) = when {
+    left <= 60000 -> Tone.CRITICAL
+    left <= PAIRING_MS / 2 -> Tone.CAUTION
+    else -> Tone.HEALTHY
+}
+
+// The border empties clockwise from the top center as the code expires.
 @Composable
-private fun Code(text: String) {
+private fun PairingCode(text: String, left: Long) {
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, text) {
         value = withContext(Dispatchers.Default) {
             val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 600, 600)
@@ -53,169 +70,200 @@ private fun Code(text: String) {
                 .asImageBitmap()
         }
     }
-    bitmap?.let { Image(it, stringResource(R.string.code), Modifier.fillMaxWidth().heightIn(max = 300.dp)) }
-    SelectionContainer { Text(text) }
+    val fraction = (left.toFloat() / PAIRING_MS).coerceIn(0f,1f)
+    val color = Color(when (pairingTone(left)) {
+        Tone.CRITICAL -> 0xFFD32F2F
+        Tone.CAUTION -> 0xFFF2B705
+        else -> 0xFF2E9E4F
+    })
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val label = stringResource(R.string.code)
+    val minutes = ((left + 59999) / 60000).toInt().coerceAtLeast(0)
+    val remaining = pluralStringResource(R.plurals.pair_time,minutes,minutes)
+    Box(Modifier.fillMaxWidth(),contentAlignment = Alignment.Center) {
+        Box(Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(1f)
+            .clearAndSetSemantics { contentDescription = label; stateDescription = remaining }
+            .drawBehind {
+                val pen = 10.dp.toPx()
+                val edge = pen / 2
+                val r = 20.dp.toPx()
+                val w = size.width - edge
+                val h = size.height - edge
+                val border = Path().apply {
+                    moveTo(size.width / 2,edge)
+                    lineTo(w - r,edge)
+                    arcTo(Rect(w - 2*r,edge,w,edge + 2*r),-90f,90f,false)
+                    lineTo(w,h - r)
+                    arcTo(Rect(w - 2*r,h - 2*r,w,h),0f,90f,false)
+                    lineTo(edge + r,h)
+                    arcTo(Rect(edge,h - 2*r,edge + 2*r,h),90f,90f,false)
+                    lineTo(edge,edge + r)
+                    arcTo(Rect(edge,edge,edge + 2*r,edge + 2*r),180f,90f,false)
+                    lineTo(size.width / 2,edge)
+                }
+                drawPath(border,track,style = Stroke(pen))
+                val measure = PathMeasure().apply { setPath(border,false) }
+                val rest = Path()
+                measure.getSegment(measure.length * (1 - fraction),measure.length,rest,true)
+                drawPath(rest,color,style = Stroke(pen))
+            }.padding(10.dp).clip(RoundedCornerShape(12.dp)).background(Color.White),
+            contentAlignment = Alignment.Center) {
+            bitmap?.let { Image(it,null,Modifier.fillMaxSize()) }
+        }
+    }
 }
 
 @Composable
-fun PairPanel(role: Role, activity: MainActivity, go: (Page) -> Unit, test: () -> Unit) {
+fun PairPanel(role: Role, activity: MainActivity, go: (Page) -> Unit) {
     val c = activity.setup
     val state by Monitor.state.collectAsState()
     var ready by remember { mutableStateOf(false) }
     var missing by remember { mutableStateOf(activity.needed(role)) }
-    var blocked by remember { mutableStateOf(false) }
     val active = state.role != null
-    var input by remember { mutableStateOf("") }
-    var manual by remember { mutableStateOf(Monitor.manual) }
     val baby = role == Role.BABY
+    var refused by remember { mutableStateOf(false) }
+    fun recheck() { missing = activity.needed(role); if (missing.isEmpty()) refused = false }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        missing = activity.needed(role)
+        recheck()
+        refused = missing.isNotEmpty()
+        if (baby && !refused && !c.linked) c.run(role)
     }
     LifecycleResumeEffect(role) {
-        missing = activity.needed(role)
-        val manager = activity.channels()
-        val sound = activity.getSystemService(AudioManager::class.java)
-        blocked = !manager.areNotificationsEnabled() ||
-            manager.silentCritical(activity).isNotEmpty() ||
-            sound.getStreamVolume(AudioManager.STREAM_ALARM) == 0 ||
-            sound.getStreamVolume(AudioManager.STREAM_MUSIC) == 0 ||
-            manager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+        recheck()
         onPauseOrDispose { }
     }
     LaunchedEffect(role, state.role) {
         try { c.refresh(role); ready = true } catch (_: Exception) { c.message = R.string.failed }
     }
-    if (!active) MonitorStatusBanner(state, paired = ready && c.linked)
+    // Finishing setup leads to a start button. Managing existing phones stays on the list.
+    var setup by remember { mutableStateOf(false) }
+    val complete = c.linked && missing.isEmpty()
+    LaunchedEffect(ready, c.busy, complete, active) {
+        if (active) setup = false else if (ready && !c.busy && !complete) setup = true
+    }
 
     if (c.message != 0) Text(stringResource(c.message), color = MaterialTheme.colorScheme.error)
     if (c.busy) {
-        if (c.ticket != null) Secondary(R.string.cancel) { c.cancel() }
         c.ticket?.let {
-            Text(stringResource(R.string.pair_time, ((c.expiry - now()) / 1000).coerceAtLeast(0)))
-            Text(stringResource(R.string.pair_help))
-            Code(it.export())
+            Text(stringResource(R.string.pair_help),style = MaterialTheme.typography.titleLarge)
+            PairingCode(it.export(),c.expiry - now())
+            Secondary(R.string.cancel) { c.cancel() }
         } ?: CircularProgressIndicator()
         return
     }
-    if (ready) {
-        val connected by parentAccess.connected.collectAsState()
-        PairedPhones(c.phones,connected,baby,active,c.pending,c::editParent,c::forgetBaby)
-        if (baby && missing.isEmpty()) {
-            if (c.phones.size >= MAX_PARENTS) Note(stringResource(R.string.parent_limit,MAX_PARENTS))
-            else Action(if (c.linked) R.string.add_parent else R.string.pair) { c.run(role) }
+    if (!ready) return
+    if (setup && complete && !active) {
+        val local by Monitor.localPower.collectAsState()
+        PairingDone(role,baby && local.source == 1) {
+            runCatching { c.start(role) }.onFailure { c.message = R.string.failed }
         }
+        return
     }
-    if (active) return
-    if (missing.isNotEmpty()) {
-        Title(R.string.permission_title)
-        Text(stringResource(R.string.permission_help))
-        Action(R.string.permissions) { permission.launch(missing.toTypedArray()) }
-    }
-    if (blocked && !baby) Text(stringResource(R.string.alarm_blocked), color = MaterialTheme.colorScheme.error)
-    if (missing.isNotEmpty() || blocked && !baby) Secondary(R.string.app_settings) {
-        activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${activity.packageName}".toUri()))
-    }
-    if (ready && missing.isEmpty()) {
-        if (c.linked || c.pending) {
-            var expanded by remember { mutableStateOf(manual.isNotBlank()) }
-            var invalid by remember { mutableStateOf(false) }
-            Panel {
-                Title(if (c.pending) R.string.pending else R.string.paired_short)
-                if (!c.pending) Text(stringResource(R.string.paired_help))
-                Action(R.string.start_monitor) {
-                    if (!baby && !validOverride(manual)) { invalid = true; expanded = true }
-                    else {
-                        if (!baby) Monitor.manual = manual.trim()
-                        runCatching { c.start(role) }.onFailure { c.message = R.string.failed }
-                    }
-                }
-                if (!baby) AlarmTest(activity)
-            }
-            if (!baby) {
-                Panel {
-                    MenuRow(R.string.manual_title,Icons.Default.Edit) { expanded = !expanded }
-                    if (expanded) {
-                        Note(stringResource(R.string.manual_hint))
-                        OutlinedTextField(manual, { manual = it.take(64); invalid = false }, singleLine = true,
-                            isError = invalid, modifier = Modifier.fillMaxWidth(),
-                            label = { Text(stringResource(R.string.manual)) })
-                        Secondary(R.string.apply) {
-                            invalid = !validOverride(manual)
-                            if (!invalid) { Monitor.manual = manual.trim(); expanded = false }
-                        }
-                        if (invalid) Text(stringResource(R.string.manual_error),color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-        } else if (!baby) {
-            Panel {
-                Text(stringResource(R.string.pair_help_parent))
-                ScanPairing(activity) { text ->
-                    input = ""
-                    c.run(Role.PARENT, text)
-                }
-                OutlinedTextField(input, { input = it.take(257) }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.code)) })
-                Secondary(R.string.import_pair) {
-                    if (runCatching { be.localbabymonitor.security.Ticket.parse(input) }.isFailure)
-                        c.message = R.string.input_invalid
-                    else { c.run(role, input); input = "" }
-                }
+    if (!active && missing.isNotEmpty() && (refused || c.linked)) {
+        Panel {
+            Title(R.string.permission_title)
+            Text(stringResource(if (baby) R.string.permission_baby else R.string.permission_parent))
+            Action(R.string.permissions) { permission.launch(missing.toTypedArray()) }
+            Secondary(R.string.app_settings) {
+                activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${activity.packageName}".toUri()))
             }
         }
+        if (c.phones.isEmpty()) return
     }
-    Panel {
-        MenuRow(R.string.checks, Icons.Default.CheckCircle,stringResource(R.string.help_checks)) { go(Page.CHECKS) }
-        MenuRow(R.string.local_test, Icons.Default.PlayArrow,stringResource(R.string.audio_test_help),test)
-        MenuRow(R.string.diagnostics, Icons.Default.Info) { go(Page.DIAGNOSTICS) }
+    if (!active && !c.linked) WifiWarning()
+    val connected by parentAccess.connected.collectAsState()
+    PairedPhones(c.phones,connected,baby,active,c.pending,c::editParent,c::forgetBaby)
+    if (baby) {
+        if (c.phones.isEmpty()) Text(stringResource(R.string.pair_help_baby))
+        if (c.phones.size >= MAX_PARENTS) Note(stringResource(R.string.parent_limit,MAX_PARENTS))
+        else if (missing.isEmpty()) Action(if (c.linked) R.string.add_parent else R.string.pair) { c.run(role) }
+        else if (!c.linked) Action(R.string.pair) { permission.launch(missing.toTypedArray()) }
+    } else if (!active && c.phones.isEmpty()) {
+        Text(stringResource(R.string.pair_help_parent))
+        ScanPairing(activity,{ recheck(); refused = true }) { c.run(Role.PARENT,it) }
     }
-    Note(stringResource(R.string.warning))
 }
 
 @Composable
+internal fun PairingDone(role: Role, battery: Boolean, start: () -> Unit) {
+    val baby = role == Role.BABY
+    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Icon(Icons.Default.CheckCircle,null,Modifier.size(72.dp),tint = Tone.HEALTHY.color())
+        Text(stringResource(R.string.paired_done),style = MaterialTheme.typography.headlineLarge)
+        Text(stringResource(if (baby) R.string.paired_baby else R.string.paired_parent),textAlign = TextAlign.Center)
+        if (battery) Text(stringResource(R.string.plug_in),color = Tone.CAUTION.color())
+        Action(R.string.start_monitor,start)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 internal fun PairedPhones(phones: List<Phone>,connected: Set<String>,baby: Boolean,active: Boolean,
                           pending: Boolean,editParent: (String,String?) -> Unit,forgetBaby: () -> Unit) {
-    if (phones.isEmpty()) {
-        Note(stringResource(R.string.none_paired))
-        return
-    }
-    Note(stringResource(if (baby) R.string.match_parent else R.string.match_baby))
+    // An ID is only useful to tell several unnamed parents apart.
+    val ambiguous = baby && phones.size > 1 && phones.any { it.name.isBlank() }
+    if (ambiguous) Note(stringResource(R.string.match_parent))
     for (phone in phones) key(phone.id) {
         val label = phone.name.ifBlank { stringResource(if (baby) R.string.parent else R.string.baby) }
+        val showId = ambiguous && phone.name.isBlank()
         var confirm by remember { mutableStateOf(false) }
         var rename by remember { mutableStateOf(false) }
         var name by remember(phone.name) { mutableStateOf(phone.name) }
         Panel {
             Text(label,style = MaterialTheme.typography.titleLarge)
-            Note(stringResource(R.string.pair_id,phone.id))
+            if (showId) Note(stringResource(R.string.pair_id,phone.id))
             if (baby) {
                 val online = phone.id in connected
                 Text(stringResource(if (online) R.string.listening_now else R.string.disconnected),
                     color = if (online) Tone.HEALTHY.color() else Tone.QUIET.color())
-                if (rename) {
-                    OutlinedTextField(name,{ name = it.take(32) },singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),label = { Text(stringResource(R.string.phone_name)) })
-                    Secondary(R.string.apply) { editParent(phone.id,name); rename = false }
-                    TextButton(onClick = { rename = false; name = phone.name }) { Text(stringResource(R.string.cancel)) }
-                } else Secondary(R.string.rename_phone) { rename = true }
-            } else if (pending) Note(stringResource(R.string.pending))
-            if (!baby && active) Note(stringResource(R.string.remove_locked))
-            else if (!rename) TextButton(onClick = { confirm = true }) {
-                Text(stringResource(R.string.forget),color = MaterialTheme.colorScheme.error)
+            } else if (pending) Text(stringResource(R.string.pending),color = Tone.CAUTION.color())
+            else Note(stringResource(R.string.match_baby,phone.id))
+            if (rename) {
+                OutlinedTextField(name,{ name = it.take(32) },singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),label = { Text(stringResource(R.string.phone_name)) })
+                Secondary(R.string.apply) { editParent(phone.id,name); rename = false }
+                TextButton(onClick = { rename = false; name = phone.name }) { Text(stringResource(R.string.cancel)) }
+            } else if (!baby && active) Note(stringResource(R.string.remove_locked))
+            else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (baby) TextButton(onClick = { rename = true }) { Text(stringResource(R.string.rename_phone)) }
+                TextButton(onClick = { confirm = true }) {
+                    Text(stringResource(R.string.forget),color = MaterialTheme.colorScheme.error)
+                }
             }
         }
         if (confirm) AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text(stringResource(R.string.remove_phone,label,phone.id)) },
-            text = { Text(stringResource(if (baby) R.string.revoke_help else R.string.remove_help)) },
+            title = { Text(stringResource(R.string.remove_phone,if (showId) "$label (${phone.id})" else label)) },
+            text = { Text(if (baby) stringResource(R.string.revoke_help,label) else stringResource(R.string.remove_help)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
                     if (baby) editParent(phone.id,null) else forgetBaby()
-                }) { Text(stringResource(R.string.confirm),color = Tone.CRITICAL.color()) }
+                }) { Text(stringResource(R.string.forget),color = Tone.CRITICAL.color()) }
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } }
         )
+    }
+}
+
+@Composable
+fun ManualConnection() {
+    var manual by remember { mutableStateOf(Monitor.manual) }
+    var invalid by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf(false) }
+    Panel {
+        Text(stringResource(R.string.manual_hint))
+        OutlinedTextField(manual, { manual = it.take(64); invalid = false; saved = false }, singleLine = true,
+            isError = invalid, modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.manual)) })
+        Action(R.string.apply) {
+            invalid = !validOverride(manual)
+            saved = !invalid
+            if (!invalid) Monitor.manual = manual.trim()
+        }
+        if (invalid) Text(stringResource(R.string.manual_error),color = MaterialTheme.colorScheme.error)
+        if (saved) Note(stringResource(R.string.manual_saved))
     }
 }
 

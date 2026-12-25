@@ -22,7 +22,8 @@ enum class Alert(val channel: String, val title: Int, val critical: Boolean = fa
     UNPLUG("unplug", R.string.unplugged),
     DRAIN("drain", R.string.drain),
     ACTIVITY("activity", R.string.activity),
-    RESTORED("restored", R.string.restored);
+    RESTORED("restored", R.string.restored),
+    CONNECTED("connected", R.string.connected_alert);
 
     fun enabled(s: Settings) = when (this) {
         LOW -> s.lowBattery
@@ -30,6 +31,7 @@ enum class Alert(val channel: String, val title: Int, val critical: Boolean = fa
         DRAIN -> s.drainAlert
         ACTIVITY -> s.alerts
         RESTORED -> s.restored
+        CONNECTED -> s.connected
         else -> true
     }
 
@@ -39,6 +41,7 @@ enum class Alert(val channel: String, val title: Int, val critical: Boolean = fa
         DRAIN -> s.copy(drainAlert = value)
         ACTIVITY -> s.copy(alerts = value)
         RESTORED -> s.copy(restored = value)
+        CONNECTED -> s.copy(connected = value)
         else -> s
     }
 }
@@ -51,13 +54,19 @@ fun Warning?.alert() = when (this) {
     null -> Alert.ACTIVITY
 }
 
-// Keep the original failure sound while verifying recovery. Never announce initial startup as recovery.
+// Keep the original failure sound while verifying recovery. The first live sound of a session
+// is announced as a connection, never as a recovery.
 class AlarmRouting {
     private var cause: Alert? = null
+    private var connected = false
     fun update(phase: Phase, alarm: Boolean): Alert? {
         if (!alarm) {
             val recovered = cause != null && phase == Phase.LIVE
             cause = null
+            if (phase == Phase.LIVE && !connected) {
+                connected = true
+                return Alert.CONNECTED
+            }
             return if (recovered) Alert.RESTORED else null
         }
         cause = when (phase) {

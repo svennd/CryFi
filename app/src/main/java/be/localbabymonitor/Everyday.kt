@@ -22,21 +22,26 @@ import be.localbabymonitor.monitoring.*
 import be.localbabymonitor.service.*
 
 @Composable
-private fun PowerControl(active: Boolean, paired: Boolean, click: () -> Unit) {
+private fun PowerControl(active: Boolean, paired: Boolean, tone: Tone, click: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    // Hollow means nobody is listening. Only confirmed live sound turns the button solid green.
+    val filled = active && tone != Tone.CAUTION
+    val color = if (!active || tone == Tone.QUIET) colors.primary else tone.color()
+    val glyph = if (filled) colors.background else color
     val label = stringResource(when {
         active -> R.string.stop_monitor
         !paired -> R.string.pairing
         else -> R.string.start_monitor
     })
-    Box(Modifier.size(132.dp).background(colors.primary.copy(alpha = .09f),CircleShape).padding(10.dp)
-        .clip(CircleShape).background(colors.primary)
+    Box(Modifier.size(132.dp).background(color.copy(alpha = .09f),CircleShape).padding(10.dp)
+        .clip(CircleShape).background(if (filled) color else colors.background)
+        .border(4.dp,color,CircleShape)
         .semantics { contentDescription = label }.clickable(role = androidx.compose.ui.semantics.Role.Button,onClick = click),
         contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(50.dp)) {
             val pen = 5.dp.toPx()
-            drawArc(colors.onPrimary,-54f,288f,false,style = Stroke(pen,cap = StrokeCap.Round))
-            drawLine(colors.onPrimary,Offset(center.x,-2.dp.toPx()),center,pen,StrokeCap.Round)
+            drawArc(glyph,-54f,288f,false,style = Stroke(pen,cap = StrokeCap.Round))
+            drawLine(glyph,Offset(center.x,-2.dp.toPx()),center,pen,StrokeCap.Round)
         }
     }
 }
@@ -72,7 +77,7 @@ private fun Battery(power: Power, stale: Boolean, parent: Boolean) {
             Text(stringResource(if (parent) R.string.baby else R.string.device_title),style = MaterialTheme.typography.titleMedium)
             if (power.percent >= 0 || !stale && power.source != 0) Text(stringResource(when {
                 stale -> R.string.last_known
-                power.source == 1 -> R.string.unplug
+                power.source == 1 -> if (parent) R.string.unplug else R.string.plug_in
                 power.state == 1 -> R.string.charging
                 power.source > 1 -> R.string.plugged
                 else -> R.string.unknown
@@ -87,9 +92,12 @@ private fun Battery(power: Power, stale: Boolean, parent: Boolean) {
 
 @Composable
 fun Everyday(s: Snapshot, role: Role, options: Settings, clock: Long, local: Power,
-             paired: Boolean, start: () -> Unit, stop: () -> Unit, volume: @Composable () -> Unit) {
+             paired: Boolean, start: () -> Unit, stop: () -> Unit,
+             guide: (@Composable () -> Unit)? = null, volume: @Composable () -> Unit) {
     val active = s.role != null
     val parent = role == Role.PARENT
+    // A running session implies a pairing, even if the app was reopened and has not read it yet.
+    val usable = paired || active
     val status = s.status(options.mode)
     val fault = active && status.tone == Tone.CRITICAL
     var confirm by remember(active) { mutableStateOf(false) }
@@ -98,7 +106,7 @@ fun Everyday(s: Snapshot, role: Role, options: Settings, clock: Long, local: Pow
     Column(Modifier.fillMaxWidth().padding(top = if (fault) 8.dp else 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (fault) Icon(Icons.Default.Warning,null,Modifier.size(68.dp),tint = status.tone.color())
-        else PowerControl(active,paired) { if (active) confirm = true else start() }
+        else PowerControl(active,paired,status.tone) { if (active) confirm = true else start() }
         Column(Modifier.semantics(mergeDescendants = true) {
             liveRegion = if (fault) LiveRegionMode.Assertive else LiveRegionMode.Polite
         },horizontalAlignment = Alignment.CenterHorizontally) {
@@ -116,15 +124,15 @@ fun Everyday(s: Snapshot, role: Role, options: Settings, clock: Long, local: Pow
         } else {
             ActivityLevel(s.rms.takeIf { s.phase in listOf(Phase.LIVE,Phase.CONNECTED) &&
                 s.lastAudio > 0 && clock-s.lastAudio < 2000 })
-            if (parent) ModeSelector(options)
+            if (guide != null) guide()
+            else if (parent && usable) ModeSelector(options)
         }
         if (!parent || active) Battery(if (parent) s.power else local,
             parent && (s.phase != Phase.LIVE || fault || s.lastPower == 0L || clock-s.lastPower >= 2000),parent)
         if (parent && local.percent in 0..19) Text(stringResource(R.string.local_battery_warning,local.percent),
             color = if (local.percent < 10) Tone.CRITICAL.color() else Tone.CAUTION.color())
         if (fault) Secondary(R.string.stop_monitor) { confirm = true }
-        if (parent && (!fault || s.phase == Phase.OUTPUT)) {
-            if (active) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+        if (parent && usable && (!fault || s.phase == Phase.OUTPUT)) {
             volume()
             if (s.route != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER && s.route != 0)
                 Text(outputLabel(s.route) + " · " + stringResource(R.string.route_warn),color = Tone.CAUTION.color())

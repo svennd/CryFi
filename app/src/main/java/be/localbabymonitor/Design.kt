@@ -23,8 +23,8 @@ import be.localbabymonitor.monitoring.Phase
 import be.localbabymonitor.service.Snapshot
 
 enum class Appearance(val title: Int) { SYSTEM(R.string.system_theme), LIGHT(R.string.light_theme), NIGHT(R.string.night_theme) }
-data class Signals(val good: Color, val warning: Color)
-val LocalSignals = staticCompositionLocalOf { Signals(Color(0xff17643a), Color(0xff875500)) }
+data class Signals(val good: Color, val warning: Color, val baby: Color)
+val LocalSignals = staticCompositionLocalOf { Signals(Color(0xff17643a), Color(0xff875500), Color(0xff6b4a9e)) }
 val cardShape = RoundedCornerShape(16.dp)
 val control = RoundedCornerShape(12.dp)
 private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
@@ -47,7 +47,8 @@ fun MonitorTheme(night: Boolean, content: @Composable () -> Unit) {
         primary = Color(0xff315d91), onPrimary = Color.White, onSurfaceVariant = Color(0xff48586a),
         onSurface = ink, onBackground = ink, outline = Color(0xff66788d), error = Color(0xffb4232d)
     )
-    val tones = if (night) Signals(Color(0xff8cd8ad), Color(0xffffd18b)) else Signals(Color(0xff17643a), Color(0xff875500))
+    val tones = if (night) Signals(Color(0xff8cd8ad), Color(0xffffd18b), Color(0xffcdb5f5))
+        else Signals(Color(0xff17643a), Color(0xff875500), Color(0xff6b4a9e))
     CompositionLocalProvider(LocalSignals provides tones) {
         MaterialTheme(colorScheme = colors, typography = type, shapes = Shapes(medium = control, large = cardShape)) {
             ProvideTextStyle(type.bodyLarge, content)
@@ -136,6 +137,10 @@ fun Symbol(glyph: Glyph, color: Color = MaterialTheme.colorScheme.primary, size:
     }
 }
 
+/** Identifies the phone. Green, amber and red are reserved for its status. */
+@Composable
+fun Role.color() = if (this == Role.BABY) LocalSignals.current.baby else MaterialTheme.colorScheme.primary
+
 enum class Tone { QUIET, HEALTHY, CAUTION, CRITICAL }
 data class Status(val title: Int, val detail: Int, val tone: Tone)
 fun android.content.Context.statusTitle(s: Snapshot,status: Status): String =
@@ -145,8 +150,8 @@ fun android.content.Context.statusTitle(s: Snapshot,status: Status): String =
 fun Snapshot.status(mode: be.localbabymonitor.audio.Mode = be.localbabymonitor.audio.Mode.CONTINUOUS): Status {
     val base = when (phase) {
         Phase.OFF -> Status(R.string.inactive,R.string.off_help,Tone.QUIET)
-        Phase.STARTING -> Status(R.string.starting,
-            if (role == Role.PARENT) R.string.wait_baby else R.string.starting_help,Tone.QUIET)
+        Phase.STARTING -> if (role == Role.PARENT) Status(R.string.not_listening,R.string.wait_baby,Tone.CAUTION)
+            else Status(R.string.starting,R.string.starting_help,Tone.QUIET)
         Phase.WAITING -> Status(R.string.waiting,R.string.waiting_help,Tone.QUIET)
         Phase.CONNECTED -> if (lastAudio == 0L) Status(R.string.connected_title,R.string.starting_help,Tone.QUIET)
             else Status(R.string.connected_title,R.string.connected_help,Tone.HEALTHY)
@@ -155,11 +160,12 @@ fun Snapshot.status(mode: be.localbabymonitor.audio.Mode = be.localbabymonitor.a
             passing -> R.string.detected
             else -> R.string.wait_sound
         },Tone.HEALTHY)
-        Phase.BUFFERING -> Status(R.string.starting,R.string.starting_help,Tone.QUIET)
-        Phase.NETWORK -> Status(R.string.lost_title,if (role == Role.BABY) R.string.wifi_help else R.string.lost_help,Tone.CAUTION)
-        Phase.HEARTBEAT -> Status(R.string.no_beat,R.string.no_beat_help,Tone.CAUTION)
-        Phase.AUDIO -> Status(R.string.no_audio,R.string.no_audio_help,Tone.CAUTION)
-        Phase.MIC -> Status(R.string.mic_title,R.string.mic_help,Tone.CRITICAL)
+        Phase.BUFFERING -> Status(R.string.starting,R.string.starting_help,Tone.CAUTION)
+        // These have one meaning and one remedy for a parent. Diagnostics shows the technical cause.
+        Phase.NETWORK, Phase.HEARTBEAT, Phase.AUDIO ->
+            Status(R.string.lost_title,if (role == Role.BABY) R.string.wifi_help else R.string.lost_help,Tone.CAUTION)
+        Phase.MIC -> Status(R.string.mic_title,
+            if (role == Role.BABY) R.string.mic_help_baby else R.string.mic_help,Tone.CRITICAL)
         Phase.OUTPUT -> Status(R.string.output_title,R.string.output_help,Tone.CRITICAL)
         Phase.ERROR -> Status(R.string.inactive,R.string.failed,Tone.CRITICAL)
     }
@@ -168,7 +174,8 @@ fun Snapshot.status(mode: be.localbabymonitor.audio.Mode = be.localbabymonitor.a
             Status(R.string.unstable,R.string.recover,Tone.CAUTION)
         !alarm -> base
         phase == Phase.BUFFERING || phase == Phase.LIVE -> Status(R.string.alarm_active,R.string.fault_recovery,Tone.CRITICAL)
-        else -> base.copy(tone = Tone.CRITICAL)
+        // Lead with the action. The detail names a single cause.
+        else -> Status(R.string.check_baby,base.detail,Tone.CRITICAL)
     }
 }
 

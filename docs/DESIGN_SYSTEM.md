@@ -1,24 +1,25 @@
 # Local Baby Monitor interface
 
-[Role selection](previews/layout-HOME-360-light.png) · [Live audio](previews/layout-LIVE-360-light.png) · [Night VOX](previews/layout-CLOSED-360-night.png) · [Connection lost at large text](previews/layout-LOST-320-night.png) · [All everyday states](previews/states.png)
+[Role selection](screens/01-first-start.png) · [Live audio](screens/13-parent-live.png) · [Night VOX](screens/15-parent-sound-activated-quiet.png) · [Alarm at night](screens/22-parent-connection-lost-night.png) · [Every screen](screens/README.md)
 
 These are full-content Compose renders with synthetic values. The same components display real service state in the app.
 
 ## Navigation
 
-Choose a phone role at first setup. Upgrades can infer a single existing pairing. The saved role takes priority on subsequent launches. No microphone or listening session starts automatically. Change roles under Device with confirmation. The current service must stop before switching and the two sets of credentials stay separate.
+Choose a phone role at first setup. Going back before pairing returns to this choice. The role stays visible on the main screen in its own color, purple for baby and blue for parent. Green, amber and red are reserved for status. Upgrades can infer a single existing pairing. The saved role takes priority on subsequent launches. No microphone or listening session starts automatically. Change roles under Device with confirmation. The current service must stop before switching and the two sets of credentials stay separate.
 
-The main screen has a power button, current status, raw activity and power information. The parent also has a two-choice selector and speaker volume. At larger font sizes the choices stack and the page scrolls. A critical fault replaces normal controls with its cause, temporary alarm silence when applicable, last known battery and confirmed Stop. Both the power button and notification Stop require confirmation.
+The power button is hollow when off, amber and hollow until live sound arrives, and solid green while listening. On the baby phone it is solid blue while waiting for a parent. The main screen has a power button, current status, raw activity and power information. A paired parent also has a two-choice selector, and a warning when media volume is muted or very low. At larger font sizes the choices stack and the page scrolls. A critical fault on the parent replaces normal controls with **Check on your baby** and one cause, temporary alarm silence when applicable, last known battery and confirmed Stop. Both the power button and notification Stop require confirmation.
 
 | Settings group | Controls |
 | --- | --- |
 | Listening | Mode, sensitivity, delay explanation and explicit room calibration |
 | Alerts | Test alarm, per-event sound and vibration, previews, temporary silence and optional event switches |
-| Device | Role, room name, pairing, local audio test, setup checks and USB help |
+| Device | Role, room name, paired phones and USB help |
+| Checks and tests | Setup checks, local audio test and diagnostics, including reconnects, battery source, raw levels, capture, network timing and playback |
 | Appearance | System, Light and Night |
-| Advanced | Audio tuning and diagnostics, including reconnects, battery source, raw levels, capture, network timing and playback |
+| Advanced (parent only) | Audio tuning and manual connection |
 
-The baby phone omits parent listening and alert settings. Paired phones lists each parent with its name, pairing ID and connection state. Parents can be added, renamed and removed on the baby phone while it is monitoring. Removing the pairing on a parent and the local test require a stopped service. Review Setup checks after changing the network, permissions or audio settings. Human checks record what the operator actually heard.
+The baby phone omits parent listening and alert settings. Paired phones lists each parent with its name and connection state. An ID appears only when several phones include an unnamed one. Parents can be added, renamed and removed on the baby phone while it is monitoring. Removing the pairing on a parent and the local test require a stopped service. Review Setup checks after changing the network, permissions or audio settings. Human checks record what the operator actually heard.
 
 ## Typography and layout
 

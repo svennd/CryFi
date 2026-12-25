@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import be.localbabymonitor.data.*
+import be.localbabymonitor.monitoring.Phase
 import be.localbabymonitor.security.*
 import be.localbabymonitor.service.*
 import kotlinx.coroutines.*
@@ -47,6 +48,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // The volume buttons always control the baby sound, never the ringtone.
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC
         confirmStop = intent.action == CONFIRM_STOP && savedInstanceState == null
         enableEdgeToEdge()
         setContent {
@@ -80,8 +83,8 @@ enum class Page(val title: Int, val parent: Page? = null) {
     APPEARANCE(R.string.appearance, SETTINGS), LISTEN(R.string.options, SETTINGS),
     ALERTS(R.string.alert_power, SETTINGS), SOUNDS(R.string.alert_sounds, ALERTS), DEVICE(R.string.device, SETTINGS),
     ADVANCED(R.string.advanced, SETTINGS), AUDIO(R.string.audio, ADVANCED),
-    DIAGNOSTICS(R.string.diagnostics, ADVANCED), CHECKS(R.string.checks, DEVICE),
-    LOCAL(R.string.local_test, DEVICE), PAIR(R.string.pairing, DEVICE)
+    HELP(R.string.help, SETTINGS), DIAGNOSTICS(R.string.diagnostics, HELP), CHECKS(R.string.checks, HELP),
+    LOCAL(R.string.local_test, HELP), MANUAL(R.string.manual_title, ADVANCED), PAIR(R.string.pairing, DEVICE)
 }
 
 @Composable
@@ -92,6 +95,8 @@ private fun MonitorApp(activity: MainActivity, theme: Appearance) {
     val controller = activity.setup
     val context = activity.applicationContext
     val room by remember { context.roomName }.collectAsState("")
+    val checked by remember { context.soundChecked }.collectAsState(true)
+    var postponed by rememberSaveable { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }
     var paired by remember { mutableStateOf(emptySet<Role>()) }
     var page by rememberSaveable { mutableStateOf(Page.MAIN) }
@@ -147,6 +152,12 @@ private fun MonitorApp(activity: MainActivity, theme: Appearance) {
     }
     val back: () -> Unit = {
         if (controller.busy) controller.cancel()
+        else if (page == Page.PAIR && fromMain && !active && !controller.linked && !controller.pending) {
+            // Nothing is paired in this role yet, so a wrong choice is undone here.
+            controller.role = null
+            page = Page.MAIN
+            activity.lifecycleScope.launch { context.forgetRole() }
+        }
         else page = if (page == Page.PAIR && fromMain) Page.MAIN else page.parent ?: Page.MAIN
     }
     val canBack = page != Page.MAIN
@@ -169,9 +180,9 @@ private fun MonitorApp(activity: MainActivity, theme: Appearance) {
         Box(Modifier.safeDrawingPadding().imePadding(),contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(scroll).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppHeader(page.title, if (canBack) back else null,
+                AppHeader(if (page == Page.PAIR && !controller.linked) R.string.pair_title else page.title, if (canBack) back else null,
                     if (!canBack && role != null && !controller.busy) ({ go(Page.SETTINGS) }) else null,
-                    if (page == Page.MAIN) room else "")
+                    if (page == Page.MAIN) room else "", role.takeIf { page == Page.MAIN })
                 if (active && page != Page.MAIN) MonitorStatusBanner(snapshot)
                 when (page) {
                     Page.MAIN -> if (role == null) Home(paired) { choose(it,true) }
@@ -184,14 +195,18 @@ private fun MonitorApp(activity: MainActivity, theme: Appearance) {
                         Everyday(snapshot,role,options,now(),local,linked,{
                             if (!linked || activity.needed(role).isNotEmpty()) go(Page.PAIR)
                             else runCatching { controller.start(role) }.onFailure { controller.message = R.string.failed }
-                        },::stop) { Volume(activity) }
+                        },::stop,if (role == Role.PARENT && snapshot.phase == Phase.LIVE && !checked && !postponed) ({
+                            SoundCheck({ postponed = true },{
+                                activity.lifecycleScope.launch { context.setSoundChecked(true) }
+                            }) { played -> AlarmTest(activity,played) }
+                        }) else null) { VolumeWarning() }
                         if (controller.message != 0) Text(stringResource(controller.message),color = Tone.CRITICAL.color())
                     }
                     Page.SETTINGS -> SettingsPage(role,theme,go)
                     Page.APPEARANCE -> AppearancePage(theme) { choice ->
                         activity.lifecycleScope.launch { context.setAppearance(choice) }
                     }
-                    Page.DEVICE -> if (role != null) DevicePage(activity,role,room,active,go) {
+                    Page.DEVICE -> if (role != null) DevicePage(activity,role,room,go) {
                         activity.lifecycleScope.launch {
                             if (Monitor.state.value.role != null) {
                                 stop()
@@ -201,8 +216,14 @@ private fun MonitorApp(activity: MainActivity, theme: Appearance) {
                         }
                     }
                     Page.ADVANCED -> Panel {
-                        if (role == Role.PARENT) MenuRow(R.string.audio,Icons.Default.Edit) { go(Page.AUDIO) }
-                        MenuRow(R.string.diagnostics,Icons.Default.Info) { go(Page.DIAGNOSTICS) }
+                        MenuRow(R.string.audio,Icons.Default.Edit) { go(Page.AUDIO) }
+                        MenuRow(R.string.manual_title,Icons.Default.Settings) { go(Page.MANUAL) }
+                    }
+                    Page.MANUAL -> ManualConnection()
+                    Page.HELP -> Panel {
+                        MenuRow(R.string.checks,Icons.Default.CheckCircle,stringResource(R.string.help_checks)) { go(Page.CHECKS) }
+                        if (!active) MenuRow(R.string.local_test,Icons.Default.PlayArrow,stringResource(R.string.audio_test_help)) { go(Page.LOCAL) }
+                        MenuRow(R.string.diagnostics,Icons.Default.Info,stringResource(R.string.diagnostics_help)) { go(Page.DIAGNOSTICS) }
                     }
                     Page.CHECKS -> Checklist(activity, role ?: Role.PARENT,snapshot,checks) { checks = it }
                     Page.DIAGNOSTICS -> Diagnostics(activity,snapshot,role)
@@ -213,7 +234,7 @@ private fun MonitorApp(activity: MainActivity, theme: Appearance) {
                         AlertControls(activity,snapshot,go)
                         Listening(snapshot,page)
                     }
-                    Page.PAIR -> if (role != null) PairPanel(role,activity,go) { go(Page.LOCAL) }
+                    Page.PAIR -> if (role != null) PairPanel(role,activity,go)
                 }
             }
         }
@@ -226,19 +247,18 @@ fun Role.label() = if (this == Role.BABY) R.string.baby else R.string.parent
 fun Home(paired: Set<Role>, select: (Role) -> Unit) {
     Spacer(Modifier.height(8.dp))
     Text(stringResource(R.string.home_title),style = MaterialTheme.typography.headlineLarge)
-    Text(stringResource(R.string.home_intro),color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Spacer(Modifier.height(4.dp))
+    WifiWarning()
     for (role in Role.entries.sortedByDescending { it in paired }) {
         val baby = role == Role.BABY
         Surface(onClick = { select(role) },shape = cardShape, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.background(MaterialTheme.colorScheme.surfaceVariant,control).padding(12.dp)) {
-                        Symbol(if (baby) Glyph.MIC else Glyph.SPEAKER, size = 28.dp)
+                    Box(Modifier.background(role.color().copy(alpha = .14f),control).padding(12.dp)) {
+                        Symbol(if (baby) Glyph.MIC else Glyph.SPEAKER, role.color(), 28.dp)
                     }
                     Text(stringResource(role.label()),Modifier.weight(1f),style = MaterialTheme.typography.titleLarge)
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,null,tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,null,tint = role.color())
                 }
                 Text(stringResource(if (baby) R.string.send else R.string.listen))
                 if (role in paired) Text(stringResource(R.string.continue_role, stringResource(role.label())),
@@ -254,13 +274,20 @@ fun Home(paired: Set<Role>, select: (Role) -> Unit) {
 
 
 @Composable
-fun AppHeader(title: Int,back: (() -> Unit)?,settings: (() -> Unit)?, name: String = "") {
+fun AppHeader(title: Int,back: (() -> Unit)?,settings: (() -> Unit)?, name: String = "", role: Role? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (back != null) IconButton(onClick = back) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
         } else Image(painterResource(R.drawable.monitor_mark),null,Modifier.size(40.dp))
-        Text(name.ifBlank { stringResource(title) }, Modifier.weight(1f),style = MaterialTheme.typography.headlineMedium)
+        Column(Modifier.weight(1f)) {
+            Text(name.ifBlank { stringResource(title) },style = MaterialTheme.typography.headlineMedium)
+            if (role != null) Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Symbol(if (role == Role.BABY) Glyph.MIC else Glyph.SPEAKER,role.color(),16.dp)
+                Text(stringResource(role.label()),style = MaterialTheme.typography.titleMedium,color = role.color())
+            }
+        }
         if (settings != null) IconButton(onClick = settings) {
             Icon(Icons.Default.Settings,stringResource(R.string.prefs),tint = MaterialTheme.colorScheme.primary)
         }

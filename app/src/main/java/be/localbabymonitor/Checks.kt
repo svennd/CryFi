@@ -3,8 +3,6 @@ package be.localbabymonitor
 import android.app.NotificationManager
 import android.content.*
 import android.media.AudioManager
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.*
@@ -33,12 +31,14 @@ fun SettingsPage(role: Role?, theme: Appearance, go: (Page) -> Unit) {
         }
         MenuRow(R.string.device,Icons.Default.Lock,role?.let { stringResource(it.label()) }) { go(Page.DEVICE) }
         MenuRow(R.string.appearance,Icons.Default.Settings,stringResource(theme.title)) { go(Page.APPEARANCE) }
-        MenuRow(R.string.advanced,Icons.Default.Info) { go(Page.ADVANCED) }
+        MenuRow(R.string.help,Icons.Default.CheckCircle) { go(Page.HELP) }
+        if (role != Role.BABY) MenuRow(R.string.advanced,Icons.Default.Info) { go(Page.ADVANCED) }
+        UpdateRow()
     }
 }
 
 @Composable
-fun DevicePage(activity: MainActivity,role: Role,room: String,active: Boolean,go: (Page) -> Unit,change: () -> Unit) {
+fun DevicePage(activity: MainActivity,role: Role,room: String,go: (Page) -> Unit,change: () -> Unit) {
     var name by remember(room) { mutableStateOf(room) }
     var ask by remember { mutableStateOf(false) }
     Panel {
@@ -50,8 +50,6 @@ fun DevicePage(activity: MainActivity,role: Role,room: String,active: Boolean,go
             activity.lifecycleScope.launch { activity.saveRoomName(name) }
         }
         MenuRow(R.string.pairing,Icons.Default.Lock) { go(Page.PAIR) }
-        MenuRow(R.string.checks,Icons.Default.CheckCircle) { go(Page.CHECKS) }
-        if (!active) MenuRow(R.string.local_test,Icons.Default.PlayArrow) { go(Page.LOCAL) }
         Secondary(R.string.change) { ask = true }
     }
     if (ask) Confirm(R.string.change,R.string.switch_help,R.string.change,{ ask = false }) {
@@ -131,13 +129,10 @@ fun PermissionCheckRow(label: Int, ok: Boolean, pending: Boolean = false) {
 private data class Checks(val wifi: Boolean, val permissions: Boolean, val notifications: Boolean,
                           val channel: Boolean, val volume: Boolean, val dnd: Boolean)
 
-@Suppress("DEPRECATION")
 private fun MainActivity.inspect(role: Role): Checks {
-    val cm = getSystemService(ConnectivityManager::class.java)
-    val wifi = cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
     val manager = channels()
     val audio = getSystemService(AudioManager::class.java)
-    return Checks(wifi, needed(role).isEmpty(),manager.areNotificationsEnabled() &&
+    return Checks(onWifi(), needed(role).isEmpty(),manager.areNotificationsEnabled() &&
         manager.getNotificationChannel(SERVICE).importance != NotificationManager.IMPORTANCE_NONE,
         manager.silentCritical(this).isEmpty(),
         listOf(AudioManager.STREAM_ALARM,AudioManager.STREAM_MUSIC).all {
@@ -255,39 +250,4 @@ fun Diagnostics(activity: MainActivity,s: Snapshot,role: Role?) {
     if (role != null) DeviceChecks(activity,role)
     else Note(stringResource(R.string.select))
     Note(stringResource(R.string.warning))
-}
-
-@Composable
-fun Volume(activity: MainActivity) {
-    val manager = remember { activity.getSystemService(AudioManager::class.java) }
-    val stream = AudioManager.STREAM_MUSIC
-    val max = manager.getStreamMaxVolume(stream).coerceAtLeast(1)
-    var current by remember { mutableIntStateOf(manager.getStreamVolume(stream)) }
-    var changing by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        while (isActive) {
-            delay(1000)
-            if (!changing) current = manager.getStreamVolume(stream)
-        }
-    }
-    VolumeSlider(current,max,{ changing = true; current = it }) {
-        runCatching { manager.setStreamVolume(stream,current,0) }
-        current = manager.getStreamVolume(stream)
-        changing = false
-    }
-    if (current == 0 || manager.isStreamMute(stream))
-        Text(stringResource(R.string.no_volume),color = Tone.CRITICAL.color())
-}
-
-@Composable
-fun VolumeSlider(current: Int,max: Int,change: (Int) -> Unit,finish: () -> Unit) {
-    val label = stringResource(R.string.volume)
-    val value = stringResource(R.string.volume_level,current,max)
-    Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Symbol(Glyph.SPEAKER)
-        Slider(current.toFloat(),{ change(it.toInt()) },valueRange = 0f..max.toFloat(),
-            steps = max-1, modifier = Modifier.weight(1f).semantics { contentDescription = label; stateDescription = value },
-            onValueChangeFinished = finish)
-    }
 }

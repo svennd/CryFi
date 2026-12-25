@@ -34,23 +34,25 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun ScanPairing(activity: MainActivity, pair: (String) -> Unit) {
+internal fun ScanPairing(activity: MainActivity, refused: () -> Unit, pair: (String) -> Unit) {
     var scanning by remember { mutableStateOf(false) }
     var error by remember { mutableIntStateOf(0) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if (allowed) scanning = true else error = R.string.scan_denied
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (activity.needed(Role.PARENT).isNotEmpty()) refused()
+        else if (activity.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) scanning = true
+        else error = R.string.scan_denied
     }
     Action(R.string.scan_qr) {
         error = 0
-        if (activity.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
-            scanning = true
-        else permission.launch(Manifest.permission.CAMERA)
+        val missing = activity.needed(Role.PARENT) + listOf(Manifest.permission.CAMERA).filter {
+            activity.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) scanning = true else permission.launch(missing.toTypedArray())
     }
     if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
     if (error == R.string.scan_denied) Action(R.string.settings) {
         activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${activity.packageName}".toUri()))
     }
-    Text(stringResource(R.string.scan_manual))
     if (!scanning) return
 
     var image by remember { mutableStateOf<Bitmap?>(null) }

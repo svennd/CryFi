@@ -200,6 +200,6 @@ fun Listening(snapshot: Snapshot, page: Page) {
         cancel()
         set(d.copy(alerts = s.alerts,alertDb = s.alertDb,alertMs = s.alertMs,cooldown = s.cooldown,
             unplug = s.unplug,drainMinutes = s.drainMinutes,lowBattery = s.lowBattery,
-            drainAlert = s.drainAlert,restored = s.restored))
+            drainAlert = s.drainAlert,restored = s.restored,connected = s.connected))
     }
 }

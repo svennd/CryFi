@@ -10,6 +10,7 @@ import javax.net.ssl.*
 
 const val BABY = "authorized-parent"
 const val PARENT = "paired-baby"
+const val PAIRING_MS = 300000L
 
 class Peer(val pin: ByteArray, val credentials: ByteArray, val address: Endpoint, val identifier: ByteArray) {
     val id get() = encode(identifier)
@@ -34,7 +35,7 @@ suspend fun enroll(context: Context, show: (Ticket, Long, Enrollment) -> Unit) {
     val tls = vault.server()
     val lan = Lan(context)
     lan.listen().use { listener ->
-        val expiry = elapsedRealtime() + 300000
+        val expiry = elapsedRealtime() + PAIRING_MS
         val invite = Enrollment(expiry)
         var accepted = false
         try {

@@ -1,5 +1,9 @@
 # Validation log and acceptance plan
 
+## Simplified status, alarms and pairing
+
+JVM tests cover the status shown before live sound, the shared alarm wording, the pairing border colors and the one-time listening-started sound. Every screen was rendered off-screen with simulated readings, see [the screen review](screens/README.md). On real phones, still check that the QR code scans with its colored border, that both phones confirm the pairing and start from there, that the volume buttons change the baby sound, that the first session asks about the sound and the alarm, that **Listening started** plays once per session, and that a locked parent shows **Check on your baby** in the alarm notification.
+
 ## Multiple parents, removal and quiet startup
 
 All 58 JVM tests passed. They cover quiet startup, an armed loss alarm across reconnects, migration of a single-parent record, renaming, the four-parent limit, duplicate sessions, a slow listener, capture failure and two simultaneous parents over loopback TLS with one removed mid-stream. Offline debug, instrumentation, provisioning and release builds, APK isolation checks and lint passed.
@@ -66,13 +70,13 @@ After the baby service was restarted, automatic reconnect took multiple attempts
 
 The JVM tests decode generated invitations from rotated, padded luminance data and an IPv6 example. They also cover blank frames, unrelated QR codes and malformed text. The updated debug APK installed on the paired Pixel with the encrypted pairing file still present and camera permission ungranted. The existing pairing was preserved.
 
-On an unpaired parent, check camera denial and manual fallback, a successful rear-camera scan, an unrelated code, expiry, cancellation and timeout. Verify that the camera indicator clears on exit, pairing and backgrounding. Confirm that the app does not open arbitrary URLs, request camera access for monitoring or replace an existing pairing. These camera tests remain pending.
+On an unpaired parent, check camera denial and the explanation shown, a successful rear-camera scan, an unrelated code, expiry, cancellation and timeout. Verify that the camera indicator clears on exit, pairing and backgrounding. Confirm that the app does not open arbitrary URLs, request camera access for monitoring or replace an existing pairing. These camera tests remain pending.
 
 ## Physical tests pending
 
 Repeat after investigating the intermittent failures. Test actual Wi-Fi loss with the parent locked, unplugged operation and the full overnight duration. Use the actual pair and repeat on API 26 and a current release where available. Record device models, OS, power policy, output route, DND, notification channel configuration and times. Use a separate supervision method throughout testing.
 
-1. Install the normal debug APK on both phones. Check first-run permission denial and grant, local speech test, QR and full text transfer, bad code, expiry, cancellation and removal. Check lost acknowledgement retry. Verify that no unpaired microphone frames are sent.
+1. Install the normal debug APK on both phones. Check first-run permission denial and grant, local speech test, QR pairing, bad code, expiry, cancellation and removal. Check lost acknowledgement retry. Verify that no unpaired microphone frames are sent.
 2. Start both roles on the same subnet. Disconnect WAN. Test DNS-SD and manual addresses with multicast blocked. Check isolation, VPN and Wi-Fi loss, no cellular fallback, re-addressing and reauthentication. Measure continuous delay with a common external clock and an audible impulse. Target under 300 ms on a healthy LAN.
 3. Lock both screens. Turn off baby Wi-Fi, then force-stop the baby app separately. Measure from disruption to audible parent alarm, targeting five seconds. Verify vibration, lock-screen warning, 30-second acknowledgement, repeated warning and three seconds of stable recovery. Check stale buffers on reconnect. Force-stop the parent to demonstrate the missing-alarm limitation.
 4. Interrupt just heartbeat, capture, or playback with a controlled test build. Check privacy toggles, muted media, route changes, calls, audio focus, DND and notification denial. Confirm true silence and a closed gate do not trigger disconnect. Check charger removal, charging versus plugged idle, falling charge, 20% and 10% crossings and unknown battery fields.

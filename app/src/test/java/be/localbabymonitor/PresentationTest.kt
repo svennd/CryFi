@@ -21,10 +21,39 @@ class PresentationTest {
         assertEquals(Tone.QUIET,baby.copy(phase = Phase.WAITING).status().tone)
     }
 
-    @Test fun recoveryAndFaultsHaveDistinctText() {
-        val phases = listOf(Phase.LIVE,Phase.NETWORK,Phase.HEARTBEAT,Phase.MIC,Phase.AUDIO,Phase.OUTPUT,Phase.BUFFERING)
-        assertEquals(phases.size,phases.map { Snapshot(phase = it).status().title }.distinct().size)
-        assertEquals(R.string.alarm_active,Snapshot(phase = Phase.BUFFERING,alarm = true).status().title)
+    @Test fun parentIsNeverShownAsListeningBeforeLiveSound() {
+        // CONNECTED belongs to the baby phone.
+        for (phase in Phase.entries - Phase.LIVE - Phase.CONNECTED)
+            assertNotEquals(Tone.HEALTHY,Snapshot(role = Role.PARENT,phase = phase,lastAudio = 100).status().tone)
+        val waiting = Snapshot(role = Role.PARENT,phase = Phase.STARTING).status()
+        assertEquals(Status(R.string.not_listening,R.string.wait_baby,Tone.CAUTION),waiting)
+    }
+
+    @Test fun alarmsLeadWithTheActionAndNameOneCause() {
+        fun alarm(phase: Phase) = Snapshot(role = Role.PARENT,phase = phase,alarm = true).status()
+        val lost = listOf(Phase.NETWORK,Phase.HEARTBEAT,Phase.AUDIO).map(::alarm).distinct().single()
+        val faults = listOf(lost,alarm(Phase.MIC),alarm(Phase.OUTPUT))
+        for (fault in faults) assertEquals(R.string.check_baby,fault.title)
+        assertEquals(3,faults.map { it.detail }.distinct().size)
+        assertEquals(R.string.alarm_active,alarm(Phase.BUFFERING).title)
+        assertEquals(R.string.mic_help_baby,Snapshot(role = Role.BABY,phase = Phase.MIC).status().detail)
+    }
+
+    @Test fun pairingBorderChangesAtHalfTimeAndLastMinute() {
+        assertEquals(Tone.HEALTHY,pairingTone(300000))
+        assertEquals(Tone.HEALTHY,pairingTone(150001))
+        assertEquals(Tone.CAUTION,pairingTone(150000))
+        assertEquals(Tone.CAUTION,pairingTone(60001))
+        assertEquals(Tone.CRITICAL,pairingTone(60000))
+        assertEquals(Tone.CRITICAL,pairingTone(-1))
+    }
+
+    @Test fun volumeWarnsOnlyWhenMutedOrVeryLow() {
+        assertEquals(Loudness.MUTED,loudness(0,15))
+        assertEquals(Loudness.LOW,loudness(1,15))
+        assertEquals(Loudness.LOW,loudness(3,15))
+        assertEquals(Loudness.FINE,loudness(4,15))
+        assertEquals(Loudness.FINE,loudness(25,25))
     }
 
     @Test fun manualAddressAllowsDiscoveryOrNumericEndpoints() {

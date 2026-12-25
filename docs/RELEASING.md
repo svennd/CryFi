@@ -2,7 +2,7 @@
 
 The [Android workflow](../.github/workflows/android.yml) builds on pushes and pull requests. Branch builds include a temporary debug APK and reports in Actions. The runner's development key can change between runs. Keep using the local development key for USB updates to existing debug installations.
 
-A stable tag such as `v0.1.0` runs the same checks, then signs on a separate runner without a repository checkout. Only the publisher gets write permission. It creates a GitHub Release with one universal APK and its SHA-256 checksum. The provisioning APK stays out of the release. [Obtainium tracks the GitHub repository](https://wiki.obtainium.imranr.dev/deep_links/). There is no update SDK inside CryFi.
+A stable tag such as `v0.1.0` runs the same checks, then signs on a separate runner without a repository checkout. Only the publisher gets write permission. It creates a GitHub Release with one universal APK and its SHA-256 checksum. The provisioning APK stays out of the release. [Obtainium tracks the GitHub repository](https://wiki.obtainium.imranr.dev/deep_links/). **Settings → Check for updates** in CryFi reads the latest GitHub Release and downloads `CryFi-vX.Y.Z.apk`, so keep that file name and the version code formula.
 
 ## 1. Create your permanent signing key once
 

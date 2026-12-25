@@ -22,6 +22,7 @@ suspend fun DataStore<Preferences>.saveOptions(s: Settings) {
         put("delay", s.delayMs); put("attenuation", s.attenuation); put("alerts", s.alerts)
         put("alertDb", s.alertDb); put("alertMs", s.alertMs); put("cooldown", s.cooldown)
         put("lowBattery",s.lowBattery); put("drainAlert",s.drainAlert); put("restored",s.restored)
+        put("connected",s.connected)
         put("unplug", s.unplug); put("drain", s.drainMinutes)
     }.toString()
     edit { it[key] = value }
@@ -37,7 +38,8 @@ suspend fun DataStore<Preferences>.loadOptions(): Settings = runCatching {
             getInt("alertMs"), getInt("cooldown"), getBoolean("unplug"), getInt("drain"),
             optBoolean("automatic",false),optBoolean("mute",true),optInt("hysteresis",4),
             optBoolean("explained",false),optBoolean("invalid",false),
-            optBoolean("lowBattery",true),optBoolean("drainAlert",true),optBoolean("restored",false)).migrate(getString("mode"))
+            optBoolean("lowBattery",true),optBoolean("drainAlert",true),optBoolean("restored",false),
+            optBoolean("connected",true)).migrate(getString("mode"))
     }
 }.getOrDefault(Settings(calibrationInvalid = true))
 
@@ -65,6 +67,12 @@ suspend fun Context.rememberRole(role: Role) = preferences.rememberRole(role)
 suspend fun DataStore<Preferences>.rememberRole(role: Role) {
     edit { it[roleKey] = role.name }
 }
+
+suspend fun Context.forgetRole() { preferences.edit { it.remove(roleKey) } }
+
+private val checkedKey = booleanPreferencesKey("sound-checked")
+val Context.soundChecked get() = preferences.data.map { it[checkedKey] == true }.distinctUntilChanged()
+suspend fun Context.setSoundChecked(value: Boolean) { preferences.edit { it[checkedKey] = value } }
 
 val Context.roomName get() = preferences.data.map { it[nameKey].orEmpty() }.distinctUntilChanged()
 suspend fun Context.saveRoomName(name: String) {

@@ -13,7 +13,7 @@ import be.localbabymonitor.monitoring.*
 import be.localbabymonitor.service.Snapshot
 import be.localbabymonitor.security.Phone
 
-enum class Sample { LIVE, OFF, CONNECTING, CLOSED, OPEN, LOST, MIC, OUTPUT, LOW, WAITING, CONNECTED, BABY_OFF, DEGRADED, SETTINGS, HOME, PAIRED, MULTIPLE, SEARCHING }
+enum class Sample { LIVE, OFF, CONNECTING, CLOSED, OPEN, LOST, MIC, OUTPUT, LOW, WAITING, CONNECTED, BABY_OFF, DEGRADED, SETTINGS, HOME, PAIRED, MULTIPLE, SEARCHING, SOUND_CHECK, PAIRING_DONE }
 
 @Composable
 fun SampleScreen(sample: Sample, night: Boolean) {
@@ -68,8 +68,10 @@ fun SampleScreen(sample: Sample, night: Boolean) {
                     }
                     Sample.HOME -> Home(emptySet()) {}
                     Sample.SETTINGS -> SettingsPage(role, Appearance.SYSTEM) {}
-                    else -> Everyday(snap,role,options,10000,Power(62,3,1),true,{},{}) {
-                        VolumeSlider(10,25,{},{})
+                    Sample.PAIRING_DONE -> PairingDone(Role.BABY,true) {}
+                    else -> Everyday(snap,role,options,10000,Power(62,3,1),true,{},{},
+                        if (sample == Sample.SOUND_CHECK) ({ SoundCheck({},{}) { Secondary(R.string.test_alarm) {} } }) else null) {
+                        VolumeNote(Loudness.FINE)
                     }
                 }
             }
@@ -99,3 +101,5 @@ annotation class PhonePreview
 @PhonePreview @Composable private fun PairedPreview() = SampleScreen(Sample.PAIRED,false)
 @PhonePreview @Composable private fun MultiplePreview() = SampleScreen(Sample.MULTIPLE,true)
 @PhonePreview @Composable private fun SearchingPreview() = SampleScreen(Sample.SEARCHING,false)
+@PhonePreview @Composable private fun SoundCheckPreview() = SampleScreen(Sample.SOUND_CHECK,false)
+@PhonePreview @Composable private fun PairingDonePreview() = SampleScreen(Sample.PAIRING_DONE,true)

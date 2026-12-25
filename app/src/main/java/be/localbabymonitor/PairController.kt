@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.runtime.*
 import androidx.lifecycle.*
+import be.localbabymonitor.data.setSoundChecked
 import be.localbabymonitor.security.*
 import be.localbabymonitor.service.*
 import kotlinx.coroutines.*
@@ -73,7 +74,10 @@ class PairController(private val owner: MainActivity) {
                     if (isActive) { expiry = until; ticket = value }
                 }
             }
-        } else pair(owner, Ticket.parse(text))
+        } else {
+            pair(owner, Ticket.parse(text))
+            owner.setSoundChecked(false)
+        }
     }
 
     private fun perform(choice: Role, operation: suspend CoroutineScope.() -> Unit) {

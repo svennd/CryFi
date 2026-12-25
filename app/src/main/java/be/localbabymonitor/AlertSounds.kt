@@ -87,10 +87,11 @@ private fun previewPlayer(activity: MainActivity): PreviewPlayer {
 }
 
 @Composable
-fun AlarmTest(activity: MainActivity) {
+fun AlarmTest(activity: MainActivity, played: () -> Unit = {}) {
     val player = previewPlayer(activity)
     Secondary(if (player.playing != null) R.string.stop_preview else R.string.test_alarm) {
         player.toggle(Alert.CONNECTION)
+        if (player.playing != null) played()
     }
     if (player.error != 0) Text(stringResource(player.error),color = Tone.CRITICAL.color())
 }
@@ -132,6 +133,7 @@ fun AlertSounds(activity: MainActivity, alarm: Boolean) {
                 }
                 if (!critical) {
                     if (event == Alert.RESTORED) Note(stringResource(R.string.restore_help))
+                    if (event == Alert.CONNECTED) Note(stringResource(R.string.connected_alert_help))
                     Toggle(R.string.notify_event,event.enabled(options)) { set(event.setEnabled(options,it)) }
                 }
                 val playing = player.playing == event

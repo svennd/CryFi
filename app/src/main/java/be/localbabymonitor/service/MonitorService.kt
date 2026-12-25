@@ -14,21 +14,6 @@ import be.localbabymonitor.monitoring.Warning
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-fun Phase.label() = when (this) {
-    Phase.OFF -> R.string.inactive
-    Phase.STARTING -> R.string.starting
-    Phase.WAITING -> R.string.waiting
-    Phase.CONNECTED -> R.string.connected
-    Phase.BUFFERING -> R.string.buffering
-    Phase.LIVE -> R.string.live
-    Phase.NETWORK -> R.string.network
-    Phase.HEARTBEAT -> R.string.no_beat
-    Phase.AUDIO -> R.string.no_audio
-    Phase.MIC -> R.string.mic_error
-    Phase.OUTPUT -> R.string.output_error
-    Phase.ERROR -> R.string.failed
-}
-
 fun Intent.power(): Power {
     fun extra(key: String) = getIntExtra(key, -1)
     val scale = extra("scale")
@@ -184,13 +169,14 @@ suspend fun Context.watchdog(health: Health, manager: NotificationManager, state
             manager.cancel(2)
             posted = null
         }
-        if (event == Alert.RESTORED) postEvent(manager,event)
+        if (event == Alert.RESTORED || event == Alert.CONNECTED) postEvent(manager,event)
         else if (event != null && remaining == 0L && (posted == null || now >= next)) {
             // A reconnect may cycle through multiple phases. Let each alarm play until
             // the next scheduled repeat instead of cutting it short on each change.
             if (posted != null && posted != event) manager.cancel(2)
             manager.cancel(PREVIEW_ID)
-            val message = getString(R.string.alarm_text, getString(phase.label()))
+            val status = state.value.status()
+            val message = getString(R.string.status_line,getString(status.title),getString(status.detail))
             manager.notify(2,alertNotice(event,message).setOngoing(true).build())
             posted = event
             next = now + 8000
