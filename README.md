@@ -2,6 +2,18 @@
 
 Development build with simplified controls and VOX. The app supports one baby phone and one parent on the same Wi-Fi subnet. No account or internet service is needed. **A short two-phone test showed intermittent dropouts. Do not rely on this build for supervision.** A suspended or stopped parent cannot deliver alarms.
 
+## Install and update with Obtainium
+
+Once the first signed [GitHub release](https://github.com/svennd/CryFi/releases/latest) is available, install [Obtainium](https://github.com/ImranR98/Obtainium/releases/latest) on each phone. **[Add CryFi to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22be.localbabymonitor%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fsvennd%2FCryFi%22%2C%22author%22%3A%22svennd%22%2C%22name%22%3A%22CryFi%22%7D)** or scan this QR code from a second screen.
+
+![Add the CryFi GitHub repository to Obtainium](docs/obtainium.png)
+
+You can also tap **Add app** in Obtainium and paste `https://github.com/svennd/CryFi`. Review the source and confirm. Obtainium tracks release APKs and can notify you of updates. Android may ask you to allow installs from Obtainium and confirm each update. Update both phones while monitoring is stopped.
+
+**Switching from the development APK** requires uninstalling the debug app first because the release uses a different signing key. This clears settings and pairing. Switch both devices when idle and pair them again. Later signed updates use the same release key. Never install a debug artifact over a release.
+
+Maintainers can follow the [signing and publishing guide](docs/RELEASING.md).
+
 ## Build on this Bazzite machine
 
 The rootless Podman container `babyphone-build` mounts the repository at `/work`. It holds JDK 17, the SDK at `/opt/android`, Gradle caches and the development signing key. Keep the container to reuse these. Run from this directory.

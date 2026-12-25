@@ -1,0 +1,131 @@
+name: Android
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+      - name: Build, test and lint
+        shell: bash
+        run: |
+          args=()
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+            args+=("-PcryfiVersion=${GITHUB_REF_NAME#v}")
+          fi
+          ./gradlew --no-daemon "${args[@]}" assembleDebug assembleDebugAndroidTest \
+            assembleProvisioning assembleRelease testDebugUnitTest lintDebug lintProvisioning
+          python3 tools/check-apks.py
+      - name: Save test and lint reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: reports
+          path: app/build/reports/
+          retention-days: 7
+      - name: Save development APK
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Pass unsigned release to isolated signer
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: unsigned
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Sign and verify APK
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          EXPECTED_CERT: ${{ vars.RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${KEYSTORE_B64:?Missing release keystore}" "${KEY_PASSWORD:?Missing password}" "${EXPECTED_CERT:?Missing certificate fingerprint}"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          work=$(mktemp -d "$RUNNER_TEMP/cryfi.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$work/key.p12"
+          unset KEYSTORE_B64
+          mkdir -p dist
+          apk="CryFi-$GITHUB_REF_NAME.apk"
+          "$tools/zipalign" -f -P 16 4 app-release-unsigned.apk "$work/aligned.apk"
+          "$tools/apksigner" sign --ks "$work/key.p12" --ks-key-alias cryfi \
+            --ks-pass env:KEY_PASSWORD --key-pass env:KEY_PASSWORD \
+            --v4-signing-enabled false --out "dist/$apk" "$work/aligned.apk"
+          unset KEY_PASSWORD
+          cd dist
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > "$work/cert"
+          cert=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$work/cert")
+          expected=${EXPECTED_CERT//:/}
+          [[ "$cert" =~ ^[[:xdigit:]]{64}$ && "${cert,,}" == "${expected,,}" ]] || { echo "Unexpected signer"; exit 1; }
+          "$tools/aapt" dump badging "$apk" > "$work/badging"
+          grep -F "package: name='be.localbabymonitor' " "$work/badging" | grep -F "versionName='${GITHUB_REF_NAME#v}'"
+          if grep -q '^application-debuggable' "$work/badging"; then exit 1; fi
+          sha256sum "$apk" > "$apk.sha256"
+          sha256sum --check "$apk.sha256"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: signed
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: sign
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: signed
+      - name: Publish stable GitHub Release for Obtainium
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk="CryFi-$GITHUB_REF_NAME.apk"
+          sha256sum --check "$apk.sha256"
+          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "CryFi $GITHUB_REF_NAME"

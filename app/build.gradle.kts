@@ -3,6 +3,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
 }
 
+// Map stable release tags to increasing Android version codes. Each minor/patch
+// component occupies three digits. Local development keeps the original defaults.
+val releaseVersion = providers.gradleProperty("cryfiVersion").orNull
+val releaseCode = releaseVersion?.let { version ->
+    require(Regex("""(0|[1-9][0-9]{0,3})[.](0|[1-9][0-9]{0,2})[.](0|[1-9][0-9]{0,2})""").matches(version)) {
+        "Expected MAJOR.MINOR.PATCH with minor and patch in 0..999"
+    }
+    val (major, minor, patch) = version.split('.').map(String::toInt)
+    require(major <= 2099 && version != "0.0.0")
+    major * 1_000_000 + minor * 1_000 + patch
+}
+
 android {
     namespace = "be.localbabymonitor"
     compileSdk = 37
@@ -10,9 +22,9 @@ android {
         applicationId = "be.localbabymonitor"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
+        versionCode = releaseCode ?: 1
         testInstrumentationRunner = "be.localbabymonitor.LayoutChecks"
-        versionName = "0.1.0"
+        versionName = releaseVersion ?: "0.1.0"
     }
     buildTypes {
         create("provisioning") {
