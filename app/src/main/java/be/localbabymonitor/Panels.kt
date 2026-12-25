@@ -133,6 +133,10 @@ fun PairPanel(role: Role, activity: MainActivity, reset: () -> Unit, test: () ->
             } else OutlinedButton(onClick = { confirm = true }) { Text(stringResource(R.string.forget)) }
         } else if (baby) Action(R.string.pair) { c.run(role) }
         else {
+            ScanPairing(activity) { text ->
+                input = ""
+                c.run(Role.PARENT, text)
+            }
             OutlinedTextField(input, { input = it.take(256) }, label = { Text(stringResource(R.string.code)) })
             Action(R.string.import_pair) { c.run(role, input); input = "" }
         }

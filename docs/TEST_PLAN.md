@@ -2,7 +2,7 @@
 
 ## Local results on Bazzite
 
-The offline debug, provisioning and unsigned release builds succeeded. 35 JVM tests passed with no skips. These include binary frame boundaries, short reads, partial writes, cancellation, overrun and playback stalls, actual loopback TLS, invitation replay and expiry, credential rejection, USB syntax and freshness, health deadlines, power transitions, calibration rejection, activity cooldown, gate opening, pre-roll and bypass. The APK marker check confirms only the provisioning build includes the private USB request handler. The CLI syntax and invalid-argument path were checked.
+The offline debug, provisioning and unsigned release builds succeeded. 39 JVM tests passed with no skips. These include binary frame boundaries, short reads, partial writes, cancellation, overrun and playback stalls, actual loopback TLS, invitation replay and expiry, credential rejection, USB syntax and freshness, health deadlines, power transitions, calibration rejection, activity cooldown, gate opening, pre-roll and bypass. The APK marker check confirms only the provisioning build includes the private USB request handler. The CLI syntax and invalid-argument path were checked.
 
 Debug lint reported zero errors and 11 warnings. Provisioning lint reported zero errors and four warnings. Open issues include the custom certificate pinning trust manager review, obsolete AndroidX lifecycle lint checks, backup compatibility guidance, version notices and the missing launcher icon.
 
@@ -15,6 +15,12 @@ The first stream dropped out repeatedly. The updated Pixel build primes 120 ms o
 Stopping the baby service deliberately resulted in EOF at 07:22:46.478 on the Pixel. Android logged an alarm audio focus request at 07:22:50.822 (4.34 seconds later). The user confirmed hearing the alarm. This estimates alarm initiation, not measured acoustic latency. A separate host-side poll saw the warning 5.46 seconds after initiating the stop tap, including ADB overhead. The Pixel display was awake during the loss test.
 
 After the baby service was restarted, automatic reconnect took multiple attempts. An illegal state and a playback route fault occurred before sustained playback resumed around 07:23:09. The Pixel continued to report Monitoring for a subsequent 65-second check with both displays off and no new session faults observed. Both apps were then force-stopped over USB and Xiaomi microphone shutdown was verified. No unattended reliability conclusion follows from this short check.
+
+## Parent QR scanner
+
+The JVM tests decode generated invitations from rotated, padded luminance data and an IPv6 example. They also cover blank frames, unrelated QR codes and malformed text. The updated debug APK installed on the paired Pixel with the encrypted pairing file still present and camera permission ungranted. The existing pairing was preserved.
+
+On an unpaired parent, check camera denial and manual fallback, a successful rear-camera scan, an unrelated code, expiry, cancellation and timeout. Verify that the camera indicator clears on exit, pairing and backgrounding. Confirm that the app does not open arbitrary URLs, request camera access for monitoring or replace an existing pairing. These camera tests remain pending.
 
 ## Physical tests pending
 

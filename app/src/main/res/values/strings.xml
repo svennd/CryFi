@@ -103,4 +103,11 @@
     <string name="settings">System settings</string>
     <string name="select">Choose a role on each phone. Connect both to the same Wi-Fi.</string>
     <string name="reset">Reset listening settings</string>
+    <string name="scan_qr">Scan QR code</string>
+    <string name="scan_help">Center the code on the baby phone in the frame. Scanning pairs these phones automatically.</string>
+    <string name="scan_invalid">That code is not a baby monitor invitation. Scan the code on the baby phone.</string>
+    <string name="scan_denied">Camera access is off. Allow it in app settings or enter the pairing string below.</string>
+    <string name="scan_failed">Camera unavailable. Try again or enter the pairing string below.</string>
+    <string name="scan_timeout">Scan timed out. Try again with the full code in view.</string>
+    <string name="scan_manual">Or enter the full pairing string</string>
 </resources>
