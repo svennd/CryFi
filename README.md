@@ -1,6 +1,6 @@
 # Local Baby Monitor
 
-Milestone 1 is a setup preview. You can choose Baby device or Parent device and change roles. The selection survives rotation. Monitoring is off. There is no microphone capture, pairing, network transport or alarm in this build. Do not rely on it for supervision.
+Milestone 2 includes a foreground-only audio test on one phone. Both roles use the same test. Monitoring is off. There is no pairing, network transport or alarm in this build. Do not rely on it for supervision.
 
 ## Build on this Bazzite machine
 
@@ -24,6 +24,18 @@ Use a data cable, unlock the phone, enable USB debugging in Developer options an
 
 Replace SERIAL with the identifier of an authorized device marked `device`. Open Local Baby Monitor, try both roles, rotate the screen, and check that Back returns to role selection. No audio should start.
 
+## Local audio test
+
+1. Set a comfortable media volume and check where playback will go. Choose either role.
+2. Tap **Start audio test**. If prompted, allow microphone access, then tap Start again.
+3. Speak during the three-second microphone phase. Watch the RMS and peak values change. They measure digital levels relative to full scale, with a display floor of −96 dBFS.
+4. The microphone stops before playback. Listen for clear speech without gaps or repeated syllables. Verify the microphone indicator clears. A completed test cannot establish audibility.
+5. Repeat and tap **Stop test** during capture and playback. Check that leaving the app or locking the phone cancels the test. Try denying permission and muting media volume. Confirm the test reports a problem and can be restarted.
+
+The test holds at most 150 encoded [audio frames](docs/PROTOCOL.md) in RAM and clears them on exit. No file or network output is used. Capture uses an eight-frame queue. Playback primes four frames and caps outstanding audio at ten frames. The test deliberately separates capture and playback to avoid feedback. Its delay does not measure live monitoring latency.
+
+The test requires 16 kHz mono PCM16. Unsupported devices report failure. On a device or stream fault, restart manually to create fresh audio resources. Older Android versions below API 29 lack the recording silencing check. Automatic live session recovery, background operation and independent health alarms are pending.
+
 ## Pending validation
 
-Physical installation, screen-off audio, alarms during connection loss, recovery and an eight-hour test on the actual pair of phones remain pending. See [the specification](ANDROID_BABY_MONITOR_SPEC.md) for milestones and acceptance criteria.
+Physical installation, local capture and playback, screen-off monitoring, alarm delivery, recovery and an eight-hour test on the actual pair of phones remain pending. See [the specification](ANDROID_BABY_MONITOR_SPEC.md) for milestones and acceptance criteria.

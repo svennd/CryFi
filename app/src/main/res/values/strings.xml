@@ -7,5 +7,21 @@
     <string name="listen">Keep this phone with you to listen and receive alerts.</string>
     <string name="change">Change role</string>
     <string name="inactive">Monitoring is off</string>
-    <string name="preview">Setup preview only. This build cannot send audio or sound alarms.</string>
+    <string name="preview">Local audio test only. No connection or alarms.</string>
+    <string name="instructions">Speak for three seconds, then listen on this phone. Audio stays in memory during the test. Check media volume and connected headphones first.</string>
+    <string name="ready">If asked, allow microphone access and tap Start again.</string>
+    <string name="denied">Microphone permission is required. Allow access in app settings if needed.</string>
+    <string name="capturing">Microphone active · Speak now</string>
+    <string name="playing">Microphone off · Playing back</string>
+    <string name="finished">Test ended. Did you hear your voice clearly?</string>
+    <string name="mic_error">Check microphone access and 16 kHz input support.</string>
+    <string name="focus_error">Another app interrupted playback. Try again.</string>
+    <string name="route_error">Audio output changed. Check the route and retry.</string>
+    <string name="stall_error">Audio stalled or dropped out. Restart the test.</string>
+    <string name="device_error">Audio device disconnected. Restart the test.</string>
+    <string name="output_error">Playback unavailable. Check media volume and audio output.</string>
+    <string name="levels">RMS %1$.1f dBFS · Peak %2$.1f dBFS</string>
+    <string name="dropped">Dropped frames · %1$d</string>
+    <string name="stop_test">Stop test</string>
+    <string name="start_test">Start audio test</string>
 </resources>

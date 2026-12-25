@@ -49,22 +49,18 @@ private fun SetupScreen() {
             Text(stringResource(R.string.inactive), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.preview))
             if (setup.role == null) Text(stringResource(R.string.choose))
+            if (setup.role != null) {
+                LocalAudioPanel(setup.role, reset)
+                return@Column
+            }
             for (role in Role.entries) {
-                if (setup.role != null && setup.role != role) continue
                 val baby = role == Role.BABY
                 val label = stringResource(if (baby) R.string.baby else R.string.parent)
-                if (setup.role == null) {
-                    Button(
-                        onClick = { selected = setup.choose(role).role },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                    ) { Text(label) }
-                } else {
-                    Text(label, style = MaterialTheme.typography.titleLarge)
-                }
+                Button(
+                    onClick = { selected = setup.choose(role).role },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                ) { Text(label) }
                 Text(stringResource(if (baby) R.string.send else R.string.listen))
-            }
-            if (setup.role != null) {
-                OutlinedButton(onClick = reset) { Text(stringResource(R.string.change)) }
             }
         }
     }
