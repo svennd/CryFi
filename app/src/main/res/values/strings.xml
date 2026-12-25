@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Local Baby Monitor</string>
+    <string name="choose">How will you use this phone?</string>
+    <string name="baby">Baby device</string>
+    <string name="parent">Parent device</string>
+    <string name="send">Place this phone in the baby’s room to send sound.</string>
+    <string name="listen">Keep this phone with you to listen and receive alerts.</string>
+    <string name="change">Change role</string>
+    <string name="inactive">Monitoring is off</string>
+    <string name="preview">Setup preview only. This build cannot send audio or sound alarms.</string>
+</resources>
