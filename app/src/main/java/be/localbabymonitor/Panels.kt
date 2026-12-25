@@ -62,12 +62,12 @@ private fun Code(text: String) {
 fun AlarmTest(activity: MainActivity) {
     Secondary(R.string.test_alarm) {
         activity.channels().notify(3, activity.notice(ALERTS, activity.getString(R.string.alarm_test))
-            .setTimeoutAfter(6000).build())
+            .setCategory(android.app.Notification.CATEGORY_ALARM).setTimeoutAfter(11000).build())
     }
 }
 
 @Composable
-fun PairPanel(role: Role, activity: MainActivity, reset: () -> Unit, go: (Page) -> Unit, test: () -> Unit) {
+fun PairPanel(role: Role, activity: MainActivity, go: (Page) -> Unit, test: () -> Unit) {
     val c = activity.setup
     val state by Monitor.state.collectAsState()
     var ready by remember { mutableStateOf(false) }
@@ -140,6 +140,10 @@ fun PairPanel(role: Role, activity: MainActivity, reset: () -> Unit, go: (Page) 
                         OutlinedTextField(manual, { manual = it.take(64); invalid = false }, singleLine = true,
                             isError = invalid, modifier = Modifier.fillMaxWidth(),
                             label = { Text(stringResource(R.string.manual)) })
+                        Secondary(R.string.apply) {
+                            invalid = !validOverride(manual)
+                            if (!invalid) { Monitor.manual = manual.trim(); expanded = false }
+                        }
                         if (invalid) Text(stringResource(R.string.manual_error),color = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -174,7 +178,6 @@ fun PairPanel(role: Role, activity: MainActivity, reset: () -> Unit, go: (Page) 
     if (ready && (c.linked || c.pending)) TextButton(onClick = { confirm = true }) {
         Text(stringResource(R.string.forget),color = MaterialTheme.colorScheme.error)
     }
-    Secondary(R.string.change,reset)
 }
 
 fun validOverride(value: String): Boolean {
@@ -246,10 +249,10 @@ fun AudioLevelMeter(db: Double, options: Options) {
             drawLine(if (baseline) colors.onSurface else colors.error,start,Offset(pos,size.height),3.dp.toPx())
         }
         if (gated) marker(options.limit(),false)
-        if (options.mode == Mode.ADAPTIVE) options.baseline?.let { marker(it,true) }
+        if (gated && options.automatic) options.baseline?.let { marker(it,true) }
     }
     if (gated) Note(stringResource(R.string.value,stringResource(R.string.threshold),options.limit(),stringResource(R.string.unit_dbfs)))
-    if (options.mode == Mode.ADAPTIVE) options.baseline?.let { Note(stringResource(R.string.baseline,it)) }
+    if (gated && options.automatic) options.baseline?.let { Note(stringResource(R.string.baseline,it)) }
 }
 
 @Composable
@@ -263,79 +266,3 @@ fun outputLabel(route: Int) = stringResource(when (route) {
     0 -> R.string.unknown
     else -> R.string.route_external
 })
-
-@Composable
-fun StopButton(stop: () -> Unit) {
-    var confirm by remember { mutableStateOf(false) }
-    OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        shape = control, border = androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outline),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-        Symbol(Glyph.STOP,MaterialTheme.colorScheme.error)
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.stop_monitor))
-    }
-    val s by Monitor.state.collectAsState()
-    if (confirm) Confirm(R.string.stop_title, if (s.role == Role.BABY) R.string.stop_baby else R.string.stop_parent,
-        R.string.stop_monitor, { confirm = false }) { confirm = false; stop() }
-}
-
-@Composable
-fun ActivePanel(s: Snapshot, activity: MainActivity, go: (Page) -> Unit) {
-    val clock = now()
-    val options by Monitor.settings.collectAsState()
-    val local by Monitor.localPower.collectAsState()
-    MonitorBody(s,options,clock,local,go) {
-        Volume(activity)
-        AlarmTest(activity)
-    }
-}
-
-@Composable
-fun MonitorBody(s: Snapshot, options: Options, clock: Long, local: Power, go: (Page) -> Unit,
-                audioControls: @Composable () -> Unit) {
-    val parent = s.role == Role.PARENT
-    MonitorStatusBanner(s)
-    if (parent && s.phase != Phase.LIVE) {
-        Panel {
-            Detail(R.string.last_audio,age(s.lastAudio,clock))
-            if (s.alarm) {
-                if (s.snoozed > 0) Text(stringResource(R.string.snoozed,(s.snoozed+999)/1000))
-                else Action(R.string.ack) { Monitor.acknowledge() }
-            }
-            if (s.phase !in listOf(Phase.STARTING,Phase.BUFFERING)) Secondary(R.string.retry) { Monitor.retry = true }
-        }
-    }
-    Panel {
-        if (parent) {
-            if (local.percent in 0..19) Text(stringResource(R.string.local_battery_warning,local.percent),
-                color = if (local.percent < 10) MaterialTheme.colorScheme.error else LocalSignals.current.warning)
-            PowerStatusRow(s.power, s.lastPower > 0 && (clock-s.lastPower >= 2000 || s.phase != Phase.LIVE),
-                age(s.lastPower,clock))
-        } else {
-            PowerStatusRow(local,local = true)
-            if (s.endpoint.isNotEmpty()) Note(stringResource(R.string.endpoint,s.endpoint))
-        }
-        if (s.lastAudio > 0 && clock-s.lastAudio < 2000 && s.phase in listOf(Phase.LIVE,Phase.CONNECTED)) {
-            HorizontalDivider()
-            AudioLevelMeter(s.rms,if (parent) options else Options())
-        }
-    }
-    if (parent) {
-        Panel {
-            ModeSummary(options,s)
-            Secondary(R.string.options) { go(Page.LISTEN) }
-            HorizontalDivider()
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Symbol(Glyph.SPEAKER)
-                Text(outputLabel(s.route))
-            }
-            if (s.route != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER && s.route != 0)
-                Text(stringResource(R.string.route_warn),color = LocalSignals.current.warning)
-            audioControls()
-        }
-    }
-    Panel {
-        MenuRow(R.string.diagnostics,Icons.Default.Info) { go(Page.DIAGNOSTICS) }
-        MenuRow(R.string.checks,Icons.Default.CheckCircle) { go(Page.CHECKS) }
-    }
-}

@@ -1,14 +1,24 @@
 # Local Baby Monitor interface
 
-[Role selection](previews/layout-HOME-360-light.png) · [Live audio](previews/layout-LIVE-360-light.png) · [Night gate](previews/layout-GATED-360-night.png) · [Connection lost at large text](previews/layout-LOST-320-night.png)
+[Role selection](previews/layout-HOME-360-light.png) · [Live audio](previews/layout-LIVE-360-light.png) · [Night VOX](previews/layout-CLOSED-360-night.png) · [Connection lost at large text](previews/layout-LOST-320-night.png) · [All everyday states](previews/states.png)
 
-These are full-content Compose renders with synthetic values. The actual app scrolls its content and keeps Stop at the bottom of the window.
+These are full-content Compose renders with synthetic values. The same components display real service state in the app.
 
 ## Navigation
 
-Choose a phone role from Home. Stored credentials determine which role gets a continue shortcut. Pairing and starting are separate actions. The app bar opens Settings. The parent can open listening options, alerts and power, pairing, appearance, setup checks and diagnostics. The baby phone omits parent audio processing controls. Pairing changes require stopped services. The in-app Stop button asks for confirmation. The notification Stop action remains immediate.
+Choose a phone role at first setup. Upgrades can infer a single existing pairing. The saved role takes priority on subsequent launches. No microphone or listening session starts automatically. Change roles under Device with confirmation. The current service must stop before switching and the two sets of credentials stay separate.
 
-Device checks use current operating system data. Open Setup checks again or choose Check again after changing system settings. Human checks record what the operator heard and verified during role selection. No aggregate badge claims that supervision is safe.
+The main screen has a power button, current status, raw activity and power information. The parent also has a two-choice selector and speaker volume. At larger font sizes the choices stack and the page scrolls. A critical fault replaces normal controls with its cause, temporary alarm silence when applicable, last known battery and confirmed Stop. Both the power button and notification Stop require confirmation.
+
+| Settings group | Controls |
+| --- | --- |
+| Listening | Mode, sensitivity, delay explanation and explicit room calibration |
+| Alerts | Test alarm, channel sound and vibration, temporary silence and optional power and sound alerts |
+| Device | Role, room name, pairing, local audio test, setup checks and USB help |
+| Appearance | System, Light and Night |
+| Advanced | Audio tuning and diagnostics, including reconnects, battery source, raw levels, capture, network timing and playback |
+
+The baby phone omits parent listening and alert settings. Pairing changes and the local test require a stopped service. Review Setup checks after changing the network, permissions or audio settings. Human checks record what the operator actually heard.
 
 ## Typography and layout
 
@@ -45,4 +55,4 @@ podman exec babyphone-build ./gradlew --offline assembleDebug assembleDebugAndro
 .tools/platform-tools/adb -s SERIAL shell am instrument -w be.localbabymonitor.test/be.localbabymonitor.LayoutChecks
 ```
 
-Review 360 dp at normal text and 320 dp at 200% in both themes. Recheck TalkBack navigation, focus order, system bars, keyboard handling, long translations and low-brightness readability interactively. The preview runner cannot verify those behaviors.
+Review 320 and 360 dp at both normal and 200% text in both themes. The runner also reopens a temporary DataStore to verify role, mode, sensitivity and legacy migration. Recheck TalkBack navigation, focus order, system bars, keyboard handling, long translations and low-brightness readability interactively. The preview runner cannot verify those behaviors.

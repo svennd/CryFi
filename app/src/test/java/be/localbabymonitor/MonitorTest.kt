@@ -96,7 +96,7 @@ class MonitorTest {
     private fun frame(i: Int) = AudioFrame(i.toLong(), i*20000000L, ShortArray(320) { 10000 })
     @Test fun gateDelayBypassAndHold() {
         val gate = Gate()
-        val s = Settings(mode = Mode.FIXED, delayMs = 500)
+        val s = Settings(mode = Mode.VOX, mute = false, delayMs = 500)
         repeat(25) { assertNull(gate.process(frame(it),-60.0,s)) }
         assertEquals(1000, gate.process(frame(25),-60.0,s)!!.pcm.last().toInt())
         repeat(8) { gate.process(frame(26+it),-30.0,s) }
@@ -114,7 +114,7 @@ class MonitorTest {
         assertNull(baseline(List(1000) { if (it < 500) -60.0 else -35.0 }))
         val base = baseline(List(1000) { if (it < 900) -55.0 else -10.0 })
         assertEquals(-55, base)
-        val s = Settings(Mode.ADAPTIVE,baseline=base)
+        val s = Settings(Mode.VOX,automatic=true,baseline=base)
         val gate = Gate()
         repeat(1000) { gate.process(frame(it),-20.0,s) }
         assertEquals(-47,s.limit())
@@ -158,7 +158,7 @@ class MonitorTest {
 
     @Test fun droppedShortNoiseDoesNotOpenGate() {
         val gate = Gate()
-        val s = Settings(mode = Mode.FIXED, delayMs = 0)
+        val s = Settings(mode = Mode.VOX, delayMs = 0)
         repeat(5) { gate.process(frame(it),-10.0,s) }
         assertFalse(gate.passing)
         repeat(10) { gate.process(frame(5+it),-40.0,s) }

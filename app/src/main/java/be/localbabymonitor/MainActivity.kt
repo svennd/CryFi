@@ -25,8 +25,16 @@ import be.localbabymonitor.data.*
 import be.localbabymonitor.security.*
 import be.localbabymonitor.service.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+
+const val CONFIRM_STOP = "be.localbabymonitor.CONFIRM_STOP"
 
 class MainActivity : ComponentActivity() {
+    private var confirmStop by mutableStateOf(false)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        confirmStop = intent.action == CONFIRM_STOP
+    }
     val setup by lazy { PairController(this) }
     override fun onResume() {
         super.onResume()
@@ -39,7 +47,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        lifecycleScope.launch { Monitor.settings.value = applicationContext.loadOptions() }
+        confirmStop = intent.action == CONFIRM_STOP && savedInstanceState == null
         enableEdgeToEdge()
         setContent {
             val theme by remember { applicationContext.appearance }.collectAsState(Appearance.SYSTEM)
@@ -51,97 +59,158 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !night
                 }
             }
-            MonitorTheme(night) { MonitorApp(this, theme) }
+            MonitorTheme(night) {
+                MonitorApp(this, theme)
+                if (confirmStop) {
+                    val session by Monitor.state.collectAsState()
+                    if (session.role == null) SideEffect { confirmStop = false }
+                    else Confirm(R.string.stop_title, if (session.role == Role.BABY) R.string.stop_baby else R.string.stop_parent,
+                        R.string.stop_monitor,{ confirmStop = false }) {
+                        confirmStop = false
+                        stopService(Intent(this,MonitorService::class.java))
+                    }
+                }
+            }
         }
     }
 }
 
-enum class Page(val title: Int) {
-    MAIN(R.string.app_name), SETTINGS(R.string.prefs), APPEARANCE(R.string.appearance),
-    LISTEN(R.string.options), POWER(R.string.alert_power), CHECKS(R.string.checks),
-    DIAGNOSTICS(R.string.diagnostics), LOCAL(R.string.local_test), PAIR(R.string.pairing)
+enum class Page(val title: Int, val parent: Page? = null) {
+    MAIN(R.string.monitor_title), SETTINGS(R.string.prefs, MAIN),
+    APPEARANCE(R.string.appearance, SETTINGS), LISTEN(R.string.options, SETTINGS),
+    ALERTS(R.string.alert_power, SETTINGS), DEVICE(R.string.device, SETTINGS),
+    ADVANCED(R.string.advanced, SETTINGS), AUDIO(R.string.audio, ADVANCED),
+    DIAGNOSTICS(R.string.diagnostics, ADVANCED), CHECKS(R.string.checks, DEVICE),
+    LOCAL(R.string.local_test, DEVICE), PAIR(R.string.pairing, DEVICE)
 }
 
 @Composable
 private fun MonitorApp(activity: MainActivity, theme: Appearance) {
-    var selected by rememberSaveable { mutableStateOf<Role?>(null) }
     val snapshot by Monitor.state.collectAsState()
+    val options by Monitor.settings.collectAsState()
+    val local by Monitor.localPower.collectAsState()
     val controller = activity.setup
-    val role = snapshot.role ?: controller.role ?: selected
+    val context = activity.applicationContext
+    val room by remember { context.roomName }.collectAsState("")
+    var loaded by remember { mutableStateOf(false) }
+    var paired by remember { mutableStateOf(emptySet<Role>()) }
     var page by rememberSaveable { mutableStateOf(Page.MAIN) }
-    var previous by rememberSaveable { mutableStateOf(Page.MAIN) }
-    var checks by rememberSaveable(role) { mutableIntStateOf(0) }
+    var fromMain by rememberSaveable { mutableStateOf(false) }
     val active = snapshot.role != null
+    val role = snapshot.role ?: controller.role
+    var checks by rememberSaveable(role) { mutableIntStateOf(0) }
+    var ready by remember(role,active) { mutableStateOf(active) }
+    fun choose(choice: Role, setup: Boolean) {
+        controller.cancel()
+        controller.role = choice
+        page = if (setup) Page.PAIR else Page.MAIN
+        fromMain = setup
+        activity.lifecycleScope.launch { context.rememberRole(choice) }
+    }
+    LaunchedEffect(Unit) {
+        if (Monitor.state.value.role == null) Monitor.settings.value = context.loadOptions()
+        paired = withContext(Dispatchers.IO) {
+            runCatching {
+                val vault = Vault(activity)
+                Role.entries.filter { vault.read(if (it == Role.BABY) BABY else PARENT) != null }.toSet()
+            }.getOrDefault(emptySet())
+        }
+        val saved = context.rememberedRole(paired)
+        if (controller.role == null) {
+            controller.role = snapshot.role ?: saved
+            // Retain an inferred legacy role even if the user later removes that pairing.
+            controller.role?.let { context.rememberRole(it) }
+        }
+        if (controller.role == null) page = Page.MAIN
+        loaded = true
+    }
+    if (!loaded) return
+    DisposableEffect(role, active) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context, intent: Intent) { Monitor.localPower.value = intent.power() }
+        }
+        if (!active) context.registerReceiver(receiver,android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        onDispose { if (!active) context.unregisterReceiver(receiver) }
+    }
+    LaunchedEffect(role, active, page) {
+        if (role != null && !active && page == Page.MAIN && !controller.busy) {
+            try { controller.refresh(role); ready = true }
+            catch (_: Exception) { controller.message = R.string.failed }
+        }
+    }
     val go: (Page) -> Unit = {
-        previous = if (page == Page.SETTINGS) Page.SETTINGS else Page.MAIN
+        if (it == Page.PAIR) fromMain = page == Page.MAIN
         page = it
     }
     val back: () -> Unit = {
         if (controller.busy) controller.cancel()
-        else if (page != Page.MAIN) { page = previous; previous = Page.MAIN }
-        else {
-            controller.cancel()
-            selected = null
-            controller.role = null
-        }
+        else page = if (page == Page.PAIR && fromMain) Page.MAIN else page.parent ?: Page.MAIN
     }
-    val canBack = page != Page.MAIN || (!active && role != null)
+    val canBack = page != Page.MAIN
     BackHandler(enabled = canBack, onBack = back)
     val scroll = rememberScrollState()
     LaunchedEffect(role, active, page, controller.busy) { scroll.scrollTo(0) }
-    LaunchedEffect(snapshot.alarm || snapshot.status().tone == Tone.CRITICAL) {
-        if (active && (snapshot.alarm || snapshot.status().tone == Tone.CRITICAL)) {
+    LaunchedEffect(snapshot.status().tone) {
+        if (active && snapshot.status().tone == Tone.CRITICAL) {
             activity.window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             page = Page.MAIN
             scroll.scrollTo(0)
         }
     }
-    LaunchedEffect(snapshot.phase) {
-        if (active && snapshot.status().tone == Tone.CAUTION && page == Page.MAIN) scroll.scrollTo(0)
-    }
     LaunchedEffect(active) {
-        if ((active && page in listOf(Page.LOCAL,Page.PAIR)) || (!active && role == null && page == Page.LOCAL)) page = Page.MAIN
+        if (active && page in listOf(Page.LOCAL,Page.PAIR)) page = Page.MAIN
     }
+    fun stop() { activity.stopService(Intent(activity,MonitorService::class.java)) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.safeDrawingPadding().imePadding(),horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.weight(1f).widthIn(max = 560.dp).fillMaxWidth().verticalScroll(scroll).padding(16.dp),
+        Box(Modifier.safeDrawingPadding().imePadding(),contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(scroll).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val title = if (page == Page.MAIN && role != null) role.label() else page.title
-                AppHeader(title, if (canBack) back else null,
-                    if (page == Page.MAIN && !controller.busy) ({ go(Page.SETTINGS) }) else null)
+                AppHeader(page.title, if (canBack) back else null,
+                    if (!canBack && role != null && !controller.busy) ({ go(Page.SETTINGS) }) else null,
+                    if (page == Page.MAIN) room else "")
                 if (active && page != Page.MAIN) MonitorStatusBanner(snapshot)
                 when (page) {
-                    Page.MAIN -> when {
-                        active -> ActivePanel(snapshot,activity,go)
-                        role == null -> {
-                            val paired by produceState(emptySet<Role>()) {
-                                value = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        val vault = Vault(activity)
-                                        Role.entries.filter { vault.read(if (it == Role.BABY) BABY else PARENT) != null }.toSet()
-                                    }.getOrDefault(emptySet())
-                                }
-                            }
-                            Home(paired) { selected = it }
-                        }
-                        else -> PairPanel(role,activity,back,go) { go(Page.LOCAL) }
+                    Page.MAIN -> if (role == null) Home(paired) { choose(it,true) }
+                    else if (!ready) {
+                        if (controller.message != 0) Secondary(R.string.pending_setup) { go(Page.PAIR) }
+                        else CircularProgressIndicator()
+                    } else {
+                        val linked = controller.linked || controller.pending
+                        Everyday(snapshot,role,options,now(),local,linked,{
+                            if (!linked || activity.needed(role).isNotEmpty()) go(Page.PAIR)
+                            else runCatching { controller.start(role) }.onFailure { controller.message = R.string.failed }
+                        },::stop) { Volume(activity) }
+                        if (controller.message != 0) Text(stringResource(controller.message),color = Tone.CRITICAL.color())
+                        AccessWarning(activity,role,go)
                     }
                     Page.SETTINGS -> SettingsPage(role,theme,go)
                     Page.APPEARANCE -> AppearancePage(theme) { choice ->
-                        activity.lifecycleScope.launch { activity.applicationContext.setAppearance(choice) }
+                        activity.lifecycleScope.launch { context.setAppearance(choice) }
+                    }
+                    Page.DEVICE -> if (role != null) DevicePage(activity,role,room,active,go) {
+                        activity.lifecycleScope.launch {
+                            if (Monitor.state.value.role != null) {
+                                stop()
+                                Monitor.state.first { it.role == null }
+                            }
+                            choose(if (role == Role.PARENT) Role.BABY else Role.PARENT,false)
+                        }
+                    }
+                    Page.ADVANCED -> Panel {
+                        if (role == Role.PARENT) MenuRow(R.string.audio,Icons.Default.Edit) { go(Page.AUDIO) }
+                        MenuRow(R.string.diagnostics,Icons.Default.Info) { go(Page.DIAGNOSTICS) }
                     }
                     Page.CHECKS -> Checklist(activity, role ?: Role.PARENT,snapshot,checks) { checks = it }
                     Page.DIAGNOSTICS -> Diagnostics(activity,snapshot,role)
                     Page.LOCAL -> if (!active && role != null) LocalAudioPanel(back)
-                    Page.LISTEN -> Listening(snapshot, false)
-                    Page.POWER -> Listening(snapshot, true)
+                    Page.LISTEN, Page.AUDIO -> Listening(snapshot,page)
+                    Page.ALERTS -> {
+                        AlertControls(activity,snapshot)
+                        Listening(snapshot,page)
+                    }
                     Page.PAIR -> if (active) Text(stringResource(R.string.remove_locked))
-                        else if (role != null) PairPanel(role,activity,{ controller.cancel(); selected = null; controller.role = null; page = Page.MAIN },go) { go(Page.LOCAL) }
-                        else Home(emptySet()) { selected = it; page = Page.MAIN }
+                        else if (role != null) PairPanel(role,activity,go) { go(Page.LOCAL) }
                 }
-            }
-            if (active) Box(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 16.dp,vertical = 8.dp)) {
-                StopButton { activity.stopService(Intent(activity,MonitorService::class.java)) }
             }
         }
     }
@@ -181,13 +250,13 @@ fun Home(paired: Set<Role>, select: (Role) -> Unit) {
 
 
 @Composable
-fun AppHeader(title: Int,back: (() -> Unit)?,settings: (() -> Unit)?) {
+fun AppHeader(title: Int,back: (() -> Unit)?,settings: (() -> Unit)?, name: String = "") {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (back != null) IconButton(onClick = back) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
         } else Image(painterResource(R.drawable.monitor_mark),null,Modifier.size(40.dp))
-        Text(stringResource(title), Modifier.weight(1f),style = MaterialTheme.typography.headlineMedium)
+        Text(name.ifBlank { stringResource(title) }, Modifier.weight(1f),style = MaterialTheme.typography.headlineMedium)
         if (settings != null) IconButton(onClick = settings) {
             Icon(Icons.Default.Settings,stringResource(R.string.prefs),tint = MaterialTheme.colorScheme.primary)
         }

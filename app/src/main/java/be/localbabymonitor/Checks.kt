@@ -21,22 +21,73 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import be.localbabymonitor.monitoring.Phase
 import be.localbabymonitor.service.*
 import kotlinx.coroutines.*
+import androidx.lifecycle.lifecycleScope
+import be.localbabymonitor.data.saveRoomName
 
 @Composable
 fun SettingsPage(role: Role?, theme: Appearance, go: (Page) -> Unit) {
     Panel {
         if (role != Role.BABY) {
             MenuRow(R.string.options,Icons.Default.Edit) { go(Page.LISTEN) }
-            MenuRow(R.string.alert_power,Icons.Default.Notifications) { go(Page.POWER) }
+            MenuRow(R.string.alert_power,Icons.Default.Notifications) { go(Page.ALERTS) }
+        }
+        MenuRow(R.string.device,Icons.Default.Lock,role?.let { stringResource(it.label()) }) { go(Page.DEVICE) }
+        MenuRow(R.string.appearance,Icons.Default.Settings,stringResource(theme.title)) { go(Page.APPEARANCE) }
+        MenuRow(R.string.advanced,Icons.Default.Info) { go(Page.ADVANCED) }
+    }
+}
+
+@Composable
+fun DevicePage(activity: MainActivity,role: Role,room: String,active: Boolean,go: (Page) -> Unit,change: () -> Unit) {
+    var name by remember(room) { mutableStateOf(room) }
+    var ask by remember { mutableStateOf(false) }
+    Panel {
+        Title(role.label())
+        OutlinedTextField(name,{ name = it.take(32) },Modifier.fillMaxWidth(),singleLine = true,
+            label = { Text(stringResource(R.string.name)) })
+        if (name != room) Secondary(R.string.apply) {
+            name = name.trim()
+            activity.lifecycleScope.launch { activity.saveRoomName(name) }
         }
         MenuRow(R.string.pairing,Icons.Default.Lock) { go(Page.PAIR) }
-        MenuRow(R.string.appearance,Icons.Default.Settings,stringResource(theme.title)) { go(Page.APPEARANCE) }
+        MenuRow(R.string.checks,Icons.Default.CheckCircle) { go(Page.CHECKS) }
+        if (!active) MenuRow(R.string.local_test,Icons.Default.PlayArrow) { go(Page.LOCAL) }
+        Secondary(R.string.change) { ask = true }
     }
-    Panel {
-        if (role != null) MenuRow(R.string.checks,Icons.Default.CheckCircle) { go(Page.CHECKS) }
-        MenuRow(R.string.diagnostics,Icons.Default.Info) { go(Page.DIAGNOSTICS) }
+    if (ask) Confirm(R.string.change,R.string.switch_help,R.string.change,{ ask = false }) {
+        ask = false
+        change()
     }
     Panel { Title(R.string.usb_help); Note(stringResource(R.string.usb_body)) }
+}
+
+@Composable
+fun AlertControls(activity: MainActivity,s: Snapshot) {
+    Panel {
+        AlarmTest(activity)
+        Secondary(R.string.alarm_controls) {
+            activity.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE,activity.packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID,ALERTS))
+        }
+        Note(stringResource(R.string.alarm_help))
+        if (s.alarm) {
+            if (s.snoozed > 0) Text(stringResource(R.string.snoozed,(s.snoozed+999)/1000))
+            else Action(R.string.ack) { Monitor.acknowledge() }
+        }
+    }
+}
+
+@Composable
+fun AccessWarning(activity: MainActivity,role: Role,go: (Page) -> Unit) {
+    var check by remember(role) { mutableStateOf(activity.inspect(role)) }
+    LifecycleResumeEffect(role) {
+        check = activity.inspect(role)
+        onPauseOrDispose { }
+    }
+    if (!check.permissions) Secondary(R.string.check_permissions) { go(Page.CHECKS) }
+    else if (!check.notifications || role == Role.PARENT && (!check.channel || !check.dnd || !check.volume))
+        Secondary(R.string.alarm_issue) { go(Page.CHECKS) }
 }
 
 @Composable
@@ -166,6 +217,18 @@ fun Diagnostics(activity: MainActivity,s: Snapshot,role: Role?) {
     if (s.role == null) MonitorStatusBanner(s)
     else Panel {
         Title(R.string.session)
+        val options by Monitor.settings.collectAsState()
+        val local by Monitor.localPower.collectAsState()
+        PowerStatusRow(local,local = true)
+        if (role == Role.PARENT) {
+            PowerStatusRow(s.power,s.phase != Phase.LIVE || clock-s.lastPower >= 2000,age(s.lastPower,clock))
+            if (options.mode == be.localbabymonitor.audio.Mode.VOX) Note(stringResource(R.string.gate_delay,options.delayMs))
+            if (s.phase !in listOf(Phase.LIVE,Phase.BUFFERING,Phase.STARTING))
+                Secondary(R.string.retry) { Monitor.retry = true }
+        }
+        if (s.lastAudio > 0 && clock-s.lastAudio < 2000)
+            AudioLevelMeter(s.rms,if (role == Role.PARENT) options else be.localbabymonitor.audio.Settings())
+        Detail(R.string.retry_count,s.reconnects.toString())
         if (s.endpoint.isNotEmpty()) Text(stringResource(R.string.endpoint,s.endpoint))
         Detail(R.string.last_audio,age(s.lastAudio,clock))
         if (role == Role.PARENT) {
@@ -208,15 +271,24 @@ fun Volume(activity: MainActivity) {
             if (!changing) current = manager.getStreamVolume(stream)
         }
     }
+    VolumeSlider(current,max,{ changing = true; current = it }) {
+        runCatching { manager.setStreamVolume(stream,current,0) }
+        current = manager.getStreamVolume(stream)
+        changing = false
+    }
+    if (current == 0 || manager.isStreamMute(stream))
+        Text(stringResource(R.string.no_volume),color = Tone.CRITICAL.color())
+}
+
+@Composable
+fun VolumeSlider(current: Int,max: Int,change: (Int) -> Unit,finish: () -> Unit) {
     val label = stringResource(R.string.volume)
     val value = stringResource(R.string.volume_level,current,max)
-    Detail(R.string.volume,value)
-    Slider(current.toFloat(), { changing = true; current = it.toInt() },valueRange = 0f..max.toFloat(),
-        steps = max-1, modifier = Modifier.semantics { contentDescription = label; stateDescription = value },
-        onValueChangeFinished = {
-            runCatching { manager.setStreamVolume(stream,current,0) }
-            current = manager.getStreamVolume(stream)
-            changing = false
-        })
-    Note(stringResource(if (current == 0) R.string.no_volume else R.string.volume_help))
+    Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Symbol(Glyph.SPEAKER)
+        Slider(current.toFloat(),{ change(it.toInt()) },valueRange = 0f..max.toFloat(),
+            steps = max-1, modifier = Modifier.weight(1f).semantics { contentDescription = label; stateDescription = value },
+            onValueChangeFinished = finish)
+    }
 }

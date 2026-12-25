@@ -1,6 +1,26 @@
-# Validation through milestone 8
+# Validation log and acceptance plan
 
-## Local results on Bazzite
+## Simplified interface and VOX
+
+Offline debug, instrumentation, provisioning and unsigned release builds succeeded. All 49 JVM tests passed, including sensitivity, legacy migration, role selection, muted output, soft synthetic tones, transient peaks, hold, pre-buffer, immediate bypass and independent watchdogs. APK handler isolation checks passed. Lint reported zero errors, ten debug warnings and three provisioning warnings, including skipped AndroidX lifecycle checks.
+
+Only the idle Pixel 10a was upgraded. The Xiaomi continued running its previous build. The Pixel reopened an isolated DataStore to verify role and listening preferences and migrated sample legacy JSON. It rendered 120 synthetic Compose layouts across 15 states, Light and Night, 320 and 360 dp, normal and double text. The 360 dp normal live screen measures 585 dp excluding system bars. The selector stacks at large font sizes after review found a mid-word break.
+
+### Locked Pixel alarm checks
+
+These tests use the production watchdog loop, Android alarm channel and VOX detector with synthetic below-threshold frames and simulated progress. They exercise notification audio independently of any live microphone, Wi-Fi session or real AudioTrack failure. The first run detected missing heartbeats, audio and playback in 4.89, 4.92 and 4.89 seconds. The listener heard none of the alerts cancelled after 2.5 seconds. The Pixel had alarm volume 2 of 7, speaker routing and Do Not Disturb off.
+
+The longer run allowed 11 seconds per alarm, including the repeat interval. Android showed alarm audio playback for all three cases. The listener confirmed hearing the heartbeat alarm. The phone unlocked between tests, so the remaining two were run separately after locking again. Missing audio triggered after 4.84 seconds and stalled playback after 4.82 seconds. These timings measure watchdog detection. Time to audible sound remains unmeasured.
+
+To reproduce, install the debug and test packages per the [design guide](DESIGN_SYSTEM.md). Use a spare locked phone, enable notifications and warn listeners. This takes over the app process and deliberately sounds alarms.
+
+```sh
+.tools/platform-tools/adb -s SERIAL shell am instrument -w -e check locked-alarms be.localbabymonitor.test/be.localbabymonitor.LayoutChecks
+```
+
+Outstanding checks include real speech and brief noises with both phones running this version, actual Wi-Fi and audio faults, audible onset timing, temporary silence and repeat through recovery, and the full endurance plan below. A synthetic pass does not establish monitoring reliability.
+
+## Earlier milestone 8 results on Bazzite
 
 The offline debug, provisioning and unsigned release builds succeeded. 43 JVM tests passed with no skips. These include binary frame boundaries, short reads, partial writes, cancellation, overrun and playback stalls, actual loopback TLS, invitation replay and expiry, credential rejection, USB syntax and freshness, health deadlines, power transitions, calibration rejection, activity cooldown, gate opening, pre-roll and bypass. The APK marker check confirms only the provisioning build includes the private USB request handler. The CLI syntax and invalid-argument path were checked.
 

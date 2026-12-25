@@ -1,6 +1,6 @@
 # Local Baby Monitor
 
-Development build through milestone 8. The app supports one baby phone and one parent on the same Wi-Fi subnet. No account or internet service is needed. **A short two-phone test showed intermittent dropouts. Do not rely on this build for supervision.** A suspended or stopped parent cannot deliver alarms.
+Development build with simplified controls and VOX. The app supports one baby phone and one parent on the same Wi-Fi subnet. No account or internet service is needed. **A short two-phone test showed intermittent dropouts. Do not rely on this build for supervision.** A suspended or stopped parent cannot deliver alarms.
 
 ## Build on this Bazzite machine
 
@@ -23,33 +23,37 @@ Use a data cable, unlock the phone, enable USB debugging in Developer options an
 .tools/platform-tools/adb -s SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Replace SERIAL with the identifier of an authorized device marked `device`. Open Local Baby Monitor, try both roles, rotate the screen, and check that Back returns to role selection. No audio should start.
+Replace SERIAL with the identifier of an authorized device marked `device`. Choose a role once. Relaunching opens that phone’s screen. Pairing and starting remain separate. Use **Settings → Device → Change phone role** to stop and switch. Each role retains its own pairing.
 
 ## Pair and listen
 
 1. Install the same normal debug APK on both phones. Allow notifications and, if requested, local network access. Allow microphone access on the baby phone. Use a trusted Wi-Fi network without client isolation. An internet uplink is unnecessary.
-2. On Baby device tap **Open pairing for five minutes**. Keep the private, single-use QR code visible.
-3. On an unpaired Parent device tap **Scan QR code**, grant camera access when asked and center the entire baby code in the frame. Pairing starts automatically. The scanner closes on success, cancellation, leaving the app or a 60-second timeout. If the camera is unavailable, enter the full private string and tap **Pair with baby**. Avoid cloud clipboards and messaging services. Already paired devices skip scanning. If the acknowledgement was lost, retry authentication with Start. If that fails, remove the pairing on both devices and repeat. Changing addresses does not change the pinned identity.
-4. Start monitoring on the baby phone, then on the parent. Verify live sound, current battery status, output route and **Test alarm**. If discovery fails, stop the parent and open **Manual connection** and enter the current IP and port displayed by the running baby service, separated by a vertical bar. Clear this override to return to discovery. The port can change after restarting the baby service.
+2. On the baby phone tap **Open pairing for five minutes**. Keep the private, single-use QR code visible.
+3. On an unpaired parent phone tap **Scan QR code**, grant camera access when asked and center the entire baby code in the frame. Pairing starts automatically. The scanner closes on success, cancellation, leaving the app or a 60-second timeout. If the camera is unavailable, enter the full private string and tap **Pair with baby**. Avoid cloud clipboards and messaging services. Already paired devices skip scanning. If the acknowledgement was lost, retry authentication with Start. If that fails, remove the pairing on both devices and repeat. Changing addresses does not change the pinned identity.
+4. Start monitoring on the baby phone, then on the parent. Verify live sound, current battery status, output route and **Test alarm**. If discovery fails, stop the parent and open **Settings → Device → Paired device → Manual connection** and enter the IP and port from **Settings → Advanced → Diagnostics** on the baby phone, separated by a vertical bar. Clear this override to return to discovery. The port can change after restarting the baby service.
 5. The baby waits for an authenticated parent before opening the microphone. Both services have a notification with Stop. Stop the parent first to avoid a loss alarm. Stop both before removing credentials. After force-stop or reboot, reopen the app and start explicitly.
 6. Verify Wi-Fi interruption and recovery with both screens locked. Check DND, notification channel sounds, Bluetooth, media and alarm volume and manufacturer battery restrictions. Acknowledgement pauses failure alerts for 30 seconds. A missing or stalled stream should warn within five seconds under normal scheduling. This target needs physical measurement.
 
 ### Setup and appearance
 
-Open the gear icon and choose **Appearance** for Follow system, Light or Night. Use **Setup checks** in the chosen role to review Wi-Fi, permissions, notifications and the listening tests. The media volume slider changes this phone’s system media volume. **Diagnostics** shows recent audio and heartbeat ages, playback progress, output route and buffer information while listening. The in-app Stop button stays below the scrolling content and asks for confirmation.
+Open the gear icon and choose **Appearance** for Follow system, Light or Night. Use **Device → Setup checks** to review Wi-Fi, permissions, notifications and the listening tests. The media volume slider changes this phone’s system media volume. **Advanced → Diagnostics** shows recent audio and heartbeat ages, playback progress, output route and buffer information while listening. Tap the power symbol to start. Tap again and confirm to stop.
 
 See the [design guide and example screens](docs/DESIGN_SYSTEM.md).
 
 ### Listening options
 
-Continuous playback is the default. Fixed and calibrated adaptive gates reduce background sound and can suppress quiet sounds. Use **Listen unfiltered** to discard delayed audio and return to continuous playback. The optional pre-buffer adds 260–1000 ms in whole 20 ms frames. Without it, opening can miss the start of sounds. Gate opening, hold, attenuation and threshold are adjustable. Calibrate for 20 seconds in a representative quiet room and review the baseline. The accepted value stays fixed until recalibration. The app does not automatically learn ongoing sounds. Sound activity notifications operate on the unfiltered signal and have independent threshold, duration and cooldown settings.
+**Continuous** plays all room audio and is the default. **Sound activated** mutes quiet room audio at the parent phone. Very quiet sounds can be missed. Tap **Continuous** at any time to discard delayed playback and hear current audio. Both modes keep the microphone stream and watchdogs running during monitoring.
+
+In **Settings → Listening**, move sensitivity towards Quiet sounds and try speaking softly near the baby phone. Calibrate for 20 seconds to enable automatic background adjustment. The approved room level stays fixed until recalibration. The default VOX buffer adds one second of delay. **Advanced → Audio** contains timing and threshold controls. See [audio processing](docs/AUDIO.md).
+
+Use **Settings → Alerts** to test the alarm, open Android sound and vibration controls, or set sound activity and battery warnings.
 
 See [protocol](docs/PROTOCOL.md), [security](docs/SECURITY.md), [USB provisioning](docs/PROVISIONING.md) and [validation](docs/TEST_PLAN.md).
 
 ## Local audio test
 
 1. Set a comfortable media volume and check where playback will go. Choose either role.
-2. Choose **Local audio test** and tap **Start audio test**. If prompted, allow microphone access, then tap Start again.
+2. Choose **Settings → Device → Local audio test** and tap **Start audio test**. If prompted, allow microphone access, then tap Start again.
 3. Speak during the three-second microphone phase. Watch the RMS and peak values change. They measure digital levels relative to full scale, with a display floor of −96 dBFS.
 4. The microphone stops before playback. Listen for clear speech without gaps or repeated syllables. Verify the microphone indicator clears. A completed test cannot establish audibility.
 5. Repeat and tap **Stop test** during capture and playback. Check that leaving the app or locking the phone cancels the test. Try denying permission and muting media volume. Confirm the test reports a problem and can be restarted.

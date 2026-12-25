@@ -137,15 +137,19 @@ fun Symbol(glyph: Glyph, color: Color = MaterialTheme.colorScheme.primary, size:
 
 enum class Tone { QUIET, HEALTHY, CAUTION, CRITICAL }
 data class Status(val title: Int, val detail: Int, val tone: Tone)
-fun Snapshot.status(): Status {
+fun Snapshot.status(mode: be.localbabymonitor.audio.Mode = be.localbabymonitor.audio.Mode.CONTINUOUS): Status {
     val base = when (phase) {
         Phase.OFF -> Status(R.string.inactive,R.string.off_help,Tone.QUIET)
         Phase.STARTING -> Status(R.string.starting,R.string.starting_help,Tone.QUIET)
         Phase.WAITING -> Status(R.string.waiting,R.string.waiting_help,Tone.CAUTION)
         Phase.CONNECTED -> if (lastAudio == 0L) Status(R.string.connected_title,R.string.starting_help,Tone.QUIET)
             else Status(R.string.connected_title,R.string.connected_help,Tone.HEALTHY)
-        Phase.LIVE -> Status(R.string.live,R.string.live_help,Tone.HEALTHY)
-        Phase.BUFFERING -> Status(R.string.restoring,R.string.restoring_help,Tone.CAUTION)
+        Phase.LIVE -> Status(R.string.live, when {
+            mode == be.localbabymonitor.audio.Mode.CONTINUOUS -> R.string.listening_live
+            passing -> R.string.detected
+            else -> R.string.wait_sound
+        },Tone.HEALTHY)
+        Phase.BUFFERING -> Status(R.string.starting,R.string.starting_help,Tone.QUIET)
         Phase.NETWORK -> Status(R.string.lost_title,if (role == Role.BABY) R.string.wifi_help else R.string.lost_help,Tone.CAUTION)
         Phase.HEARTBEAT -> Status(R.string.no_beat,R.string.no_beat_help,Tone.CAUTION)
         Phase.AUDIO -> Status(R.string.no_audio,R.string.no_audio_help,Tone.CAUTION)
@@ -154,6 +158,10 @@ fun Snapshot.status(): Status {
         Phase.ERROR -> Status(R.string.inactive,R.string.failed,Tone.CRITICAL)
     }
     return when {
+        !alarm && role == Role.PARENT && phase == Phase.NETWORK && lastAudio == 0L && reconnects == 0 ->
+            Status(R.string.starting,R.string.starting_help,Tone.QUIET)
+        !alarm && role == Role.PARENT && phase in listOf(Phase.NETWORK,Phase.HEARTBEAT,Phase.AUDIO) ->
+            Status(R.string.unstable,R.string.recover,Tone.CAUTION)
         !alarm -> base
         phase == Phase.BUFFERING || phase == Phase.LIVE -> Status(R.string.alarm_active,R.string.fault_recovery,Tone.CRITICAL)
         else -> base.copy(tone = Tone.CRITICAL)
@@ -170,7 +178,8 @@ fun Tone.color() = when (this) {
 
 @Composable
 fun MonitorStatusBanner(s: Snapshot, paired: Boolean = true) {
-    val status = s.status()
+    val options by be.localbabymonitor.service.Monitor.settings.collectAsState()
+    val status = s.status(options.mode)
     val color = status.tone.color()
     Panel(Modifier.semantics(mergeDescendants = true) {
         liveRegion = if (status.tone == Tone.CRITICAL) LiveRegionMode.Assertive else LiveRegionMode.Polite

@@ -8,7 +8,6 @@ import android.os.*
 import android.os.SystemClock.elapsedRealtime
 import be.localbabymonitor.*
 import be.localbabymonitor.audio.AudioFailure
-import be.localbabymonitor.audio.Mode
 import be.localbabymonitor.audio.Fault
 import be.localbabymonitor.monitoring.*
 import be.localbabymonitor.monitoring.Warning
@@ -91,14 +90,13 @@ class MonitorService : Service() {
     }
 
     private fun ongoing(text: String): Notification {
-        val stop = PendingIntent.getService(this, 0, Intent(this, MonitorService::class.java)
-            .setAction("STOP"), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
+            .setAction(CONFIRM_STOP).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         return notice(SERVICE,text).setOngoing(true)
             .addAction(Notification.Action.Builder(null, getString(R.string.stop_monitor), stop).build()).build()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == "STOP") { stopSelf(); return START_NOT_STICKY }
         if (running) return START_NOT_STICKY
         val role = Role.entries.firstOrNull { it.name == intent?.action }
         if (role == null) { stopSelf(); return START_NOT_STICKY }
@@ -119,19 +117,14 @@ class MonitorService : Service() {
         Monitor.health = health
         worker.launch {
             combine(state, Monitor.settings) { snapshot, settings ->
-                val status = snapshot.status()
-                val detail = if (snapshot.phase == Phase.LIVE && !snapshot.alarm) when (settings.mode) {
-                    Mode.CONTINUOUS -> R.string.live_help
-                    Mode.FIXED -> R.string.fixed
-                    Mode.ADAPTIVE -> R.string.adaptive
-                } else status.detail
-                getString(R.string.status_line,getString(status.title),getString(detail))
+                val status = snapshot.status(settings.mode)
+                getString(R.string.status_line,getString(status.title),getString(status.detail))
             }.distinctUntilChanged().collect {
                 if (isActive) manager.notify(1, ongoing(it))
             }
         }
         if (role == Role.PARENT) {
-            worker.launch { watchdog(health) }
+            worker.launch { watchdog(health,manager,state) }
             worker.launch {
                 val watch = PowerWatch()
                 Monitor.localPower.collect { power ->
@@ -158,34 +151,13 @@ class MonitorService : Service() {
                     state.update { it.copy(calibration = if (it.calibration > 0) -1 else it.calibration) }
                 } else state.update { it.copy(phase = Phase.NETWORK, endpoint = "") }
                 if (elapsedRealtime() - started > 15000) attempts = 0
+                state.update { it.copy(reconnects = it.reconnects + 1) }
                 val deadline = elapsedRealtime() + retryDelay(attempts++)
                 while (!Monitor.retry && elapsedRealtime() < deadline) delay(100)
                 Monitor.retry = false
             }
         }
         return START_NOT_STICKY
-    }
-
-    private suspend fun watchdog(health: Health) {
-        var next = 0L
-        while (currentCoroutineContext().isActive) {
-            val now = elapsedRealtime()
-            val phase = health.tick(now)
-            val remaining = (health.snoozeUntil - now).coerceAtLeast(0)
-            state.update { it.copy(phase = phase, alarm = health.alarm, snoozed = remaining, lastPlayback = health.lastPlayback) }
-            if (health.alarm && remaining == 0L) {
-                if (now >= next) {
-                    val message = getString(R.string.alarm_text, getString(phase.label()))
-                    manager.notify(2, notice(ALERTS, message).setCategory(Notification.CATEGORY_ALARM)
-                        .setOngoing(true).build())
-                    next = now + 8000
-                }
-            } else if (next != 0L) {
-                manager.cancel(2)
-                next = 0
-            }
-            delay(100)
-        }
     }
 
     private fun event(text: Int) {
@@ -206,5 +178,27 @@ class MonitorService : Service() {
         Monitor.health = null
         if (running) state.value = Snapshot()
         super.onDestroy()
+    }
+}
+
+suspend fun Context.watchdog(health: Health, manager: NotificationManager, state: MutableStateFlow<Snapshot>) {
+    var next = 0L
+    while (currentCoroutineContext().isActive) {
+        val now = elapsedRealtime()
+        val phase = health.tick(now)
+        val remaining = (health.snoozeUntil - now).coerceAtLeast(0)
+        state.update { it.copy(phase = phase, alarm = health.alarm, snoozed = remaining, lastPlayback = health.lastPlayback) }
+        if (health.alarm && remaining == 0L) {
+            if (now >= next) {
+                val message = getString(R.string.alarm_text, getString(phase.label()))
+                manager.notify(2, notice(ALERTS, message).setCategory(Notification.CATEGORY_ALARM)
+                    .setOngoing(true).build())
+                next = now + 8000
+            }
+        } else if (next != 0L) {
+            manager.cancel(2)
+            next = 0
+        }
+        delay(100)
     }
 }

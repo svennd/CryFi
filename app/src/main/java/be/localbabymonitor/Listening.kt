@@ -1,7 +1,10 @@
 package be.localbabymonitor
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -54,23 +57,35 @@ private fun preferenceWriter(): (Settings) -> Unit {
 }
 
 @Composable
-fun ModeSummary(s: Settings,snapshot: Snapshot) {
+fun ModeSelector(s: Settings) {
     val set = preferenceWriter()
-    val gated = s.mode != Mode.CONTINUOUS
-    if (snapshot.filterError) Text(stringResource(R.string.filter_error),color = LocalSignals.current.warning)
-    val mode = when (s.mode) {
-        Mode.CONTINUOUS -> R.string.mode_open
-        Mode.FIXED -> R.string.fixed
-        Mode.ADAPTIVE -> R.string.adaptive
+    var ask by remember { mutableStateOf(false) }
+    fun select(mode: Mode) {
+        Monitor.state.update { it.copy(calibration = 0, proposed = null, filterError = false) }
+        set(s.copy(mode = mode, explained = s.explained || mode == Mode.VOX, calibrationInvalid = false))
     }
-    Surface(shape = control,color = MaterialTheme.colorScheme.surfaceVariant) {
-        Text(stringResource(mode),Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            color = MaterialTheme.colorScheme.onSurface,style = MaterialTheme.typography.titleMedium)
+    if (ask) Confirm(R.string.vox,R.string.vox_intro,R.string.use_vox,{ ask = false }) {
+        ask = false
+        select(Mode.VOX)
     }
-    if (gated) {
-        Note(stringResource(R.string.gate_delay,s.delayMs))
-        if (snapshot.phase == Phase.LIVE) Text(stringResource(if (snapshot.passing) R.string.passing else R.string.reducing))
-        Action(R.string.continuous) { set(s.copy(mode = Mode.CONTINUOUS)) }
+    val colors = MaterialTheme.colorScheme
+    val group = Modifier.fillMaxWidth().background(colors.surfaceVariant,cardShape).padding(4.dp).selectableGroup()
+    @Composable fun segment(mode: Mode,modifier: Modifier) {
+        val active = mode == s.mode
+        Box(modifier.heightIn(min = 48.dp).clip(control)
+            .background(if (active) colors.primary else colors.surfaceVariant)
+            .selectable(active,role = androidx.compose.ui.semantics.Role.RadioButton) {
+                if (mode == Mode.VOX && !s.explained) ask = true else select(mode)
+            }.padding(4.dp),contentAlignment = Alignment.Center) {
+            Text(stringResource(if (mode == Mode.VOX) R.string.vox else R.string.mode_open),
+                style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+                color = if (active) colors.onPrimary else colors.onSurfaceVariant)
+        }
+    }
+    if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) {
+        Column(group) { Mode.entries.forEach { segment(it,Modifier.fillMaxWidth()) } }
+    } else Row(group.height(IntrinsicSize.Min)) {
+        Mode.entries.forEach { segment(it,Modifier.weight(1f).fillMaxHeight()) }
     }
 }
 
@@ -78,7 +93,7 @@ fun ModeSummary(s: Settings,snapshot: Snapshot) {
 fun CalibrationPanel(snapshot: Snapshot,accept: (Int) -> Unit, cancel: () -> Unit, start: () -> Unit) {
     Panel {
         Title(R.string.cal_title)
-        Note(stringResource(R.string.cal_help))
+        Note(stringResource(R.string.quiet_room))
         when {
             snapshot.calibration > 0 -> {
                 Text(stringResource(R.string.calibrating,snapshot.calibration / 10))
@@ -86,9 +101,9 @@ fun CalibrationPanel(snapshot: Snapshot,accept: (Int) -> Unit, cancel: () -> Uni
                 Secondary(R.string.cancel,cancel)
             }
             snapshot.proposed != null -> {
-                Text(stringResource(R.string.cal_review,snapshot.proposed))
+                Text(stringResource(R.string.cal_done))
                 Button(onClick = { accept(snapshot.proposed) },shape = control,modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.accept,snapshot.proposed))
+                    Text(stringResource(R.string.cal_use))
                 }
                 Secondary(R.string.cal_cancel,cancel)
             }
@@ -102,11 +117,11 @@ fun CalibrationPanel(snapshot: Snapshot,accept: (Int) -> Unit, cancel: () -> Uni
 }
 
 @Composable
-fun Listening(snapshot: Snapshot, power: Boolean) {
+fun Listening(snapshot: Snapshot, page: Page) {
     val s by Monitor.settings.collectAsState()
     val set = preferenceWriter()
     val d = Settings()
-    if (power) {
+    if (page == Page.ALERTS) {
         Panel {
             Toggle(R.string.alerts,s.alerts) { set(s.copy(alerts = it)) }
             Note(stringResource(R.string.activity_help))
@@ -124,48 +139,62 @@ fun Listening(snapshot: Snapshot, power: Boolean) {
         Note(stringResource(R.string.warning))
         return
     }
-    var requested by remember { mutableStateOf<Settings?>(null) }
     fun cancel() = Monitor.state.update { it.copy(calibration = 0, proposed = null) }
-    requested?.let { next ->
-        Confirm(R.string.gate_confirm,R.string.gate_warning,R.string.gate_confirm,{ requested = null }) {
-            cancel(); set(next); requested = null
+    if (page == Page.LISTEN) {
+        ModeSelector(s)
+        if (s.calibrationInvalid) Text(stringResource(R.string.invalid_noise),color = LocalSignals.current.warning)
+        if (s.mode == Mode.CONTINUOUS) Note(stringResource(R.string.mode_note))
+        else if (snapshot.phase == Phase.LIVE) Title(snapshot.status(s.mode).detail)
+        Note(if (s.delayMs > 0) stringResource(R.string.delay_help,s.delayMs) else stringResource(R.string.no_delay))
+        Panel {
+            val name = stringResource(R.string.sensitivity)
+            Title(R.string.sensitivity)
+            var draft by remember(s.sensitivity) { mutableFloatStateOf(s.sensitivity) }
+            Slider(draft,{ draft = it },Modifier.semantics { contentDescription = name },
+                onValueChangeFinished = { set(s.withSensitivity(draft)) })
+            Row(Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.loud), Modifier.weight(1f))
+                Text(stringResource(R.string.quiet), Modifier.weight(1f),textAlign = TextAlign.End)
+            }
+            Note(stringResource(R.string.test_vox))
+            if (s.baseline == null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.auto_noise),Modifier.weight(1f))
+                    Switch(false,null,enabled = false)
+                }
+                Note(stringResource(R.string.auto_help))
+            } else {
+                Toggle(R.string.auto_noise,s.automatic) { set(s.copy(automatic = it)) }
+                Secondary(R.string.forget_noise) {
+                    cancel()
+                    set(s.copy(mode = Mode.CONTINUOUS,baseline = null,automatic = false))
+                }
+            }
         }
+        Note(stringResource(R.string.vox_notice))
+        CalibrationPanel(snapshot, { db ->
+            cancel()
+            set(s.copy(mode = Mode.VOX,baseline = db,automatic = true,explained = true,calibrationInvalid = false))
+        }, ::cancel) {
+            set(s.copy(mode = Mode.CONTINUOUS))
+            Monitor.state.update { it.copy(calibration = 1, proposed = null) }
+        }
+        return
     }
     Panel {
-        ModeSummary(s,snapshot)
         if (snapshot.phase == Phase.LIVE) AudioLevelMeter(snapshot.rms,s)
-        if (s.mode == Mode.CONTINUOUS) Note(stringResource(R.string.mode_note))
-        else Note(stringResource(R.string.gate_warning))
-    }
-    if (snapshot.calibration <= 0 && snapshot.proposed == null) {
-        Panel {
-            Title(R.string.mode_choose)
-            Choice(R.string.mode_open,s.mode == Mode.CONTINUOUS) { set(s.copy(mode = Mode.CONTINUOUS)) }
-            Choice(R.string.fixed,s.mode == Mode.FIXED) { requested = s.copy(mode = Mode.FIXED) }
-            Note(stringResource(R.string.mode_fixed))
-            if (s.baseline != null) {
-                Choice(R.string.adaptive,s.mode == Mode.ADAPTIVE) { requested = s.copy(mode = Mode.ADAPTIVE) }
-                Text(stringResource(R.string.baseline,s.baseline!!))
-            }
-            Note(stringResource(R.string.mode_adaptive))
-        }
-    }
-    CalibrationPanel(snapshot, { db -> requested = s.copy(mode = Mode.ADAPTIVE,baseline = db) }, ::cancel) {
-        set(s.copy(mode = Mode.CONTINUOUS))
-        Monitor.state.update { it.copy(calibration = 1, proposed = null) }
-    }
-    if (s.mode != Mode.CONTINUOUS) Panel {
-        Title(R.string.adjust)
-        if (s.mode == Mode.FIXED)
-            Option(R.string.threshold,s.threshold,d.threshold,-65..-20,1,R.string.unit_dbfs) { set(s.copy(threshold = it)) }
-        else Option(R.string.margin,s.margin,d.margin,3..15,1,R.string.unit_db) { set(s.copy(margin = it)) }
+        if (s.mode == Mode.CONTINUOUS || !s.automatic) s.baseline?.let { Note(stringResource(R.string.baseline,it)) }
+        Option(R.string.threshold,s.threshold,d.threshold,-65..-20,1,R.string.unit_dbfs) { set(s.copy(threshold = it)) }
+        Option(R.string.margin,s.margin,d.margin,3..15,1,R.string.unit_db) { set(s.copy(margin = it)) }
+        Option(R.string.hysteresis,s.hysteresis,d.hysteresis,1..10,1,R.string.unit_db) { set(s.copy(hysteresis = it)) }
         Toggle(R.string.delay_time,s.delayMs > 0) { set(s.copy(delayMs = if (it) 1000 else 0)) }
         if (s.delayMs > 0) Option(R.string.delay_time,s.delayMs,d.delayMs,260..1000,20,R.string.unit_ms) {
             set(s.copy(delayMs = it, openMs = minOf(it,s.openMs)))
         }
         Option(R.string.opening,s.openMs,d.openMs,100..(if (s.delayMs == 0) 300 else minOf(300,s.delayMs)),20,R.string.unit_ms) { set(s.copy(openMs = it)) }
         Option(R.string.hold,s.holdMs,d.holdMs,500..5000,100,R.string.unit_ms) { set(s.copy(holdMs = it)) }
-        Option(R.string.attenuation,s.attenuation,d.attenuation,5..40,1,R.string.unit_db) { set(s.copy(attenuation = it)) }
+        Toggle(R.string.mute_quiet,s.mute) { set(s.copy(mute = it)) }
+        if (!s.mute) Option(R.string.attenuation,s.attenuation,d.attenuation,5..40,1,R.string.unit_db) { set(s.copy(attenuation = it)) }
     }
     Secondary(R.string.reset) {
         cancel()

@@ -4,15 +4,43 @@ import be.localbabymonitor.transport.*
 import java.util.ArrayDeque
 import kotlin.math.*
 
-enum class Mode { CONTINUOUS, FIXED, ADAPTIVE }
+enum class Mode { CONTINUOUS, VOX }
 data class Settings(
     val mode: Mode = Mode.CONTINUOUS, val threshold: Int = -45, val margin: Int = 8,
     val baseline: Int? = null, val holdMs: Int = 2000, val openMs: Int = 140,
     val delayMs: Int = 1000, val attenuation: Int = 20, val alerts: Boolean = false,
     val alertDb: Int = -35, val alertMs: Int = 300, val cooldown: Int = 30,
-    val unplug: Boolean = true, val drainMinutes: Int = 5
+    val unplug: Boolean = true, val drainMinutes: Int = 5,
+    val automatic: Boolean = false, val mute: Boolean = true, val hysteresis: Int = 4,
+    val explained: Boolean = false, val calibrationInvalid: Boolean = false
 ) {
-    fun limit() = if (mode == Mode.ADAPTIVE) (requireNotNull(baseline) + margin).coerceIn(-65,-20) else threshold
+    fun limit() = if (automatic) (requireNotNull(baseline) + margin).coerceIn(-65,-20) else threshold
+    val sensitivity get() = if (automatic) (15-margin)/12f else (-20-threshold)/45f
+    fun withSensitivity(fraction: Float): Settings {
+        val f = fraction.coerceIn(0f,1f)
+        return copy(threshold = -20 - (45*f).roundToInt(), margin = 15 - (12*f).roundToInt())
+    }
+    fun migrate(stored: String): Settings {
+        val auto = stored == "ADAPTIVE" || (stored != "FIXED" && automatic)
+        val valid = baseline in -95..-30
+        val invalid = auto && !valid || stored !in setOf("CONTINUOUS","FIXED","ADAPTIVE","VOX")
+        return copy(
+            mode = if (invalid || stored == "CONTINUOUS") Mode.CONTINUOUS else Mode.VOX,
+            automatic = auto && valid, baseline = baseline.takeIf { valid },
+            calibrationInvalid = invalid || calibrationInvalid,
+            threshold = threshold.coerceIn(-65,-20), margin = margin.coerceIn(3,15),
+            hysteresis = hysteresis.coerceIn(1,10), holdMs = holdMs.coerceIn(500,5000),
+            openMs = openMs.coerceIn(100,300), attenuation = attenuation.coerceIn(5,40),
+            delayMs = if (delayMs == 0) 0 else (delayMs/20).coerceIn(13,50)*20
+        )
+    }
+
+    // Only settings affecting the actual output may restart the playback worker.
+    fun playbackOnly() = if (mode == Mode.CONTINUOUS) Settings() else Settings(
+        mode = mode, threshold = threshold, automatic = automatic, baseline = baseline, margin = margin,
+        holdMs = holdMs, openMs = openMs, delayMs = delayMs, attenuation = attenuation,
+        hysteresis = hysteresis, mute = mute
+    )
 }
 
 fun baseline(samples: List<Double>): Int? {
@@ -30,16 +58,18 @@ class Gate {
     private var hold = 0
     private var gain = 1.0
     var passing = true; private set
-    fun process(raw: AudioFrame, db: Double, s: Settings): AudioFrame? {
+    fun process(raw: AudioFrame, db: Double, s: Settings, peak: Double = db): AudioFrame? {
         if (config != s) {
-            pending.clear(); above = 0; hold = 0; gain = 1.0
+            pending.clear(); above = 0; hold = 0; gain = if (s.mute) 0.0 else 10.0.pow(-s.attenuation/20.0)
             passing = s.mode == Mode.CONTINUOUS
             config = s
         }
         if (s.mode == Mode.CONTINUOUS) return raw
         val limit = s.limit()
         above = if (db >= limit) above + 20 else 0
-        if (above >= s.openMs || passing && db >= limit - 4) {
+        // A strong short peak can qualify before the RMS attack completes.
+        val transient = peak >= limit + 12 && peak - db >= 6 && db >= limit - 6
+        if (above >= s.openMs || transient || passing && db >= limit - s.hysteresis) {
             passing = true
             hold = s.holdMs + s.delayMs
         } else {
@@ -49,7 +79,7 @@ class Gate {
         pending.add(raw)
         if (pending.size <= s.delayMs / 20) return null
         val frame = pending.removeFirst()
-        val target = if (passing) 1.0 else 10.0.pow(-s.attenuation / 20.0)
+        val target = if (passing) 1.0 else if (s.mute) 0.0 else 10.0.pow(-s.attenuation / 20.0)
         val pcm = ShortArray(SAMPLES) { i ->
             val g = gain + (target - gain) * ((i + 1) / 160.0).coerceAtMost(1.0)
             (frame.pcm[i] * g).roundToInt().coerceIn(-32768,32767).toShort()

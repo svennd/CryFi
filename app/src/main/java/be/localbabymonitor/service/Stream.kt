@@ -178,11 +178,10 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
             try {
                 combine(Monitor.settings, state.map { it.calibration > 0 }.distinctUntilChanged()) { options, calibrating ->
                     if (calibrating) options.copy(mode = Mode.CONTINUOUS) else options
-                }.map { options ->
-                    // Alert and battery preferences must not interrupt playout.
-                    options.copy(alerts = false, alertDb = -35, alertMs = 300, cooldown = 30,
-                        unplug = true, drainMinutes = 5)
-                }.distinctUntilChanged().collectLatest { options ->
+                }.map { it.playbackOnly() }.distinctUntilChanged().collectLatest { options ->
+                    // On mode changes discard queued samples from the previous output path.
+                    while (frames.tryReceive().isSuccess) { queued.decrementAndGet() }
+                    state.update { it.copy(passing = options.mode == Mode.CONTINUOUS) }
                     var lastRefill: Long? = null
                     while (isActive) {
                         health.buffering()
@@ -190,11 +189,12 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                         val filtered = frames.receiveAsFlow().mapNotNull { frame ->
                             queued.decrementAndGet()
                             try {
-                                gate.process(frame, levels(frame.pcm).rms, options).also {
+                                val level = levels(frame.pcm)
+                                gate.process(frame, level.rms, options, level.peak).also {
                                     if (state.value.passing != gate.passing) state.update { it.copy(passing = gate.passing) }
                                 }
                             } catch (_: Exception) {
-                                Monitor.settings.value = Settings()
+                                Monitor.settings.update { it.copy(mode = Mode.CONTINUOUS,automatic = false) }
                                 state.update { it.copy(filterError = true) }
                                 null
                             }

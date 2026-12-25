@@ -1,6 +1,7 @@
 package be.localbabymonitor
 
 import android.app.KeyguardManager
+import be.localbabymonitor.data.rememberRole
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.*
@@ -54,11 +55,13 @@ internal fun MainActivity.handleUsb() {
                     check(state.role == null && !setup.busy)
                     withContext(Dispatchers.IO) { Vault(applicationContext).identity() }
                     setup.role = Role.BABY
+                    rememberRole(Role.BABY)
                     "Baby identity ready"
                 }
                 Command.pair -> {
                     check(!setup.linked && !setup.busy && missing.isEmpty() && wifi)
                     setup.role = Role.BABY
+                    rememberRole(Role.BABY)
                     setup.run(Role.BABY)
                     withTimeout(8000) { while (setup.ticket == null && setup.busy) delay(50) }
                     check(lifecycle.currentState == Lifecycle.State.RESUMED)
