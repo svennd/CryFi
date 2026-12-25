@@ -41,6 +41,7 @@ class Health(start: Long) {
     private var captureTime = start
     private var received = false
     private var played = false
+    @Volatile var lastPlayback = 0L; private set
     private var mic = 0
     var heartbeat = start; private set
     var audio = start; private set
@@ -77,7 +78,7 @@ class Health(start: Long) {
         received = true; sequence = seq; audio = now
     }
     @Synchronized fun buffering() { played = false }
-    @Synchronized fun playback(now: Long) { played = true; output = now }
+    @Synchronized fun playback(now: Long) { played = true; output = now; lastPlayback = now }
     @Synchronized fun acknowledge(now: Long) {
         if (alarm && now >= snoozeUntil) snoozeUntil = now + 30000
     }

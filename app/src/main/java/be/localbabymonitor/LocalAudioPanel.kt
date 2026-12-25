@@ -17,7 +17,7 @@ import be.localbabymonitor.audio.*
 import kotlinx.coroutines.*
 
 @Composable
-fun LocalAudioPanel(role: Role, reset: () -> Unit) {
+fun LocalAudioPanel(reset: () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
@@ -36,9 +36,10 @@ fun LocalAudioPanel(role: Role, reset: () -> Unit) {
             job?.cancel()
         }
     }
-    Text(stringResource(if (role == Role.BABY) R.string.baby else R.string.parent),
-        style = MaterialTheme.typography.titleLarge)
-    Text(stringResource(R.string.instructions))
+    Panel {
+        Title(R.string.local_test)
+        Text(stringResource(R.string.instructions))
+    }
     val message = when (state.phase) {
         Phase.IDLE -> R.string.ready
         Phase.DENIED -> R.string.denied
@@ -58,9 +59,9 @@ fun LocalAudioPanel(role: Role, reset: () -> Unit) {
     state.levels?.let { Text(stringResource(R.string.levels, it.rms, it.peak)) }
     if (state.dropped > 0) Text(stringResource(R.string.dropped, state.dropped))
     if (job != null) {
-        Button(onClick = { job?.cancel() }) { Text(stringResource(R.string.stop_test)) }
+        Action(R.string.stop_test) { job?.cancel() }
     } else {
-        Button(onClick = {
+        Action(R.string.start_test) {
             val mic = Manifest.permission.RECORD_AUDIO
             if (context.checkSelfPermission(mic) != PackageManager.PERMISSION_GRANTED) {
                 permission.launch(mic)
@@ -76,7 +77,7 @@ fun LocalAudioPanel(role: Role, reset: () -> Unit) {
                 }
                 job?.start()
             }
-        }) { Text(stringResource(R.string.start_test)) }
-        OutlinedButton(onClick = reset) { Text(stringResource(R.string.change)) }
+        }
+        Secondary(R.string.back,reset)
     }
 }

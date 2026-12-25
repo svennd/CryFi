@@ -1,6 +1,6 @@
 # Local Baby Monitor
 
-Development build through milestone 7. The app supports one baby phone and one parent on the same Wi-Fi subnet. No account or internet service is needed. **A short two-phone test showed intermittent dropouts. Do not rely on this build for supervision.** A suspended or stopped parent cannot deliver alarms.
+Development build through milestone 8. The app supports one baby phone and one parent on the same Wi-Fi subnet. No account or internet service is needed. **A short two-phone test showed intermittent dropouts. Do not rely on this build for supervision.** A suspended or stopped parent cannot deliver alarms.
 
 ## Build on this Bazzite machine
 
@@ -30,9 +30,15 @@ Replace SERIAL with the identifier of an authorized device marked `device`. Open
 1. Install the same normal debug APK on both phones. Allow notifications and, if requested, local network access. Allow microphone access on the baby phone. Use a trusted Wi-Fi network without client isolation. An internet uplink is unnecessary.
 2. On Baby device tap **Open pairing for five minutes**. Keep the private, single-use QR code visible.
 3. On an unpaired Parent device tap **Scan QR code**, grant camera access when asked and center the entire baby code in the frame. Pairing starts automatically. The scanner closes on success, cancellation, leaving the app or a 60-second timeout. If the camera is unavailable, enter the full private string and tap **Pair with baby**. Avoid cloud clipboards and messaging services. Already paired devices skip scanning. If the acknowledgement was lost, retry authentication with Start. If that fails, remove the pairing on both devices and repeat. Changing addresses does not change the pinned identity.
-4. Start monitoring on the baby phone, then on the parent. Verify live sound, current battery status, output route and **Test alarm**. If discovery fails, stop the parent and enter the current IP and port displayed by the running baby service, separated by a vertical bar. Clear this override to return to discovery. The port can change after restarting the baby service.
+4. Start monitoring on the baby phone, then on the parent. Verify live sound, current battery status, output route and **Test alarm**. If discovery fails, stop the parent and open **Manual connection** and enter the current IP and port displayed by the running baby service, separated by a vertical bar. Clear this override to return to discovery. The port can change after restarting the baby service.
 5. The baby waits for an authenticated parent before opening the microphone. Both services have a notification with Stop. Stop the parent first to avoid a loss alarm. Stop both before removing credentials. After force-stop or reboot, reopen the app and start explicitly.
 6. Verify Wi-Fi interruption and recovery with both screens locked. Check DND, notification channel sounds, Bluetooth, media and alarm volume and manufacturer battery restrictions. Acknowledgement pauses failure alerts for 30 seconds. A missing or stalled stream should warn within five seconds under normal scheduling. This target needs physical measurement.
+
+### Setup and appearance
+
+Open the gear icon and choose **Appearance** for Follow system, Light or Night. Use **Setup checks** in the chosen role to review Wi-Fi, permissions, notifications and the listening tests. The media volume slider changes this phone’s system media volume. **Diagnostics** shows recent audio and heartbeat ages, playback progress, output route and buffer information while listening. The in-app Stop button stays below the scrolling content and asks for confirmation.
+
+See the [design guide and example screens](docs/DESIGN_SYSTEM.md).
 
 ### Listening options
 

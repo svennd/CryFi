@@ -8,6 +8,7 @@ import android.os.*
 import android.os.SystemClock.elapsedRealtime
 import be.localbabymonitor.*
 import be.localbabymonitor.audio.AudioFailure
+import be.localbabymonitor.audio.Mode
 import be.localbabymonitor.audio.Fault
 import be.localbabymonitor.monitoring.*
 import be.localbabymonitor.monitoring.Warning
@@ -63,7 +64,7 @@ fun Context.channels(): NotificationManager {
 fun Context.notice(channel: String, text: String): Notification.Builder {
     val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-    return Notification.Builder(this, channel).setSmallIcon(android.R.drawable.ic_dialog_info)
+    return Notification.Builder(this, channel).setSmallIcon(R.drawable.monitor_symbol)
         .setContentTitle(getString(R.string.app_name)).setContentText(text)
         .setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(open)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -89,10 +90,10 @@ class MonitorService : Service() {
         }
     }
 
-    private fun ongoing(phase: Phase): Notification {
+    private fun ongoing(text: String): Notification {
         val stop = PendingIntent.getService(this, 0, Intent(this, MonitorService::class.java)
             .setAction("STOP"), PendingIntent.FLAG_IMMUTABLE)
-        return notice(SERVICE, getString(phase.label())).setOngoing(true)
+        return notice(SERVICE,text).setOngoing(true)
             .addAction(Notification.Action.Builder(null, getString(R.string.stop_monitor), stop).build()).build()
     }
 
@@ -102,7 +103,7 @@ class MonitorService : Service() {
         val role = Role.entries.firstOrNull { it.name == intent?.action }
         if (role == null) { stopSelf(); return START_NOT_STICKY }
         try {
-            val n = ongoing(Phase.STARTING)
+            val n = ongoing(getString(R.string.starting))
             if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, if (role == Role.BABY)
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
             else startForeground(1, n)
@@ -117,7 +118,15 @@ class MonitorService : Service() {
         val health = Health(elapsedRealtime())
         Monitor.health = health
         worker.launch {
-            state.map { it.phase }.distinctUntilChanged().collect {
+            combine(state, Monitor.settings) { snapshot, settings ->
+                val status = snapshot.status()
+                val detail = if (snapshot.phase == Phase.LIVE && !snapshot.alarm) when (settings.mode) {
+                    Mode.CONTINUOUS -> R.string.live_help
+                    Mode.FIXED -> R.string.fixed
+                    Mode.ADAPTIVE -> R.string.adaptive
+                } else status.detail
+                getString(R.string.status_line,getString(status.title),getString(detail))
+            }.distinctUntilChanged().collect {
                 if (isActive) manager.notify(1, ongoing(it))
             }
         }
@@ -163,7 +172,7 @@ class MonitorService : Service() {
             val now = elapsedRealtime()
             val phase = health.tick(now)
             val remaining = (health.snoozeUntil - now).coerceAtLeast(0)
-            state.update { it.copy(phase = phase, alarm = health.alarm, snoozed = remaining) }
+            state.update { it.copy(phase = phase, alarm = health.alarm, snoozed = remaining, lastPlayback = health.lastPlayback) }
             if (health.alarm && remaining == 0L) {
                 if (now >= next) {
                     val message = getString(R.string.alarm_text, getString(phase.label()))

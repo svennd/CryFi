@@ -58,7 +58,7 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                                 owner = true
                                 val session = randomBytes(8)
                                 wire.send(Kind.OK, session)
-                                state.update { it.copy(phase = Phase.CONNECTED) }
+                                state.update { it.copy(phase = Phase.CONNECTED, lastAudio = 0) }
                                 transmit(wire, session.number(), extend)
                             }
                         } catch (e: CancellationException) { throw e }
@@ -165,6 +165,7 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
 
     private suspend fun receive(wire: Wire, health: Health, extend: () -> Unit) = coroutineScope {
         val frames = Channel<AudioFrame>(6)
+        val queued = java.util.concurrent.atomic.AtomicInteger()
         val samples = mutableListOf<Double>()
         var firstTime = -1L
         launch {
@@ -187,6 +188,7 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                         health.buffering()
                         val gate = Gate()
                         val filtered = frames.receiveAsFlow().mapNotNull { frame ->
+                            queued.decrementAndGet()
                             try {
                                 gate.process(frame, levels(frame.pcm).rms, options).also {
                                     if (state.value.passing != gate.passing) state.update { it.copy(passing = gate.passing) }
@@ -208,7 +210,7 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                             if (e.fault != Fault.UNDERRUN || now - (lastRefill ?: -5000L) < 2000) throw e
                             // A single jitter burst requires fresh playout, not a new TLS handshake.
                             lastRefill = now
-                            while (frames.tryReceive().isSuccess) { }
+                            while (frames.tryReceive().isSuccess) { queued.decrementAndGet() }
                         }
                     }
                 }
@@ -235,7 +237,7 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                         .cancel(be.localbabymonitor.R.string.unplugged)
                     for (warning in powerWatch.update(b.power, now, s.drainMinutes * 60000L))
                         if (s.unplug || warning != Warning.UNPLUGGED) notify(warning)
-                    state.update { it.copy(power = b.power, lastPower = now, drops = b.drops) }
+                    state.update { it.copy(power = b.power, lastPower = now, drops = b.drops, captureState = b.capture) }
                 }
                 Kind.AUDIO -> {
                     val frame = AudioCodec.read(packet(kind, body).inputStream())
@@ -254,7 +256,8 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                             samples.clear()
                         } else if (samples.size % 10 == 0) state.update { it.copy(calibration = samples.size) }
                     } else samples.clear()
-                    if (frame.sequence % 5 == 0L) state.update { it.copy(rms = db, lastAudio = now) }
+                    if (frame.sequence % 5 == 0L) state.update { it.copy(rms = db, lastAudio = now, queued = queued.get()) }
+                    queued.incrementAndGet()
                     check(frames.trySend(frame).isSuccess)
                 }
                 Kind.ERROR -> throw AudioFailure(Fault.INPUT)

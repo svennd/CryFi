@@ -30,3 +30,11 @@ suspend fun Context.loadOptions(): Settings = runCatching {
             getInt("alertMs"), getInt("cooldown"), getBoolean("unplug"), getInt("drain"))
     }
 }.getOrDefault(Settings())
+
+private val themeKey = stringPreferencesKey("appearance")
+val Context.appearance get() = preferences.data.map { prefs ->
+    be.localbabymonitor.Appearance.entries.find { it.name == prefs[themeKey] } ?: be.localbabymonitor.Appearance.SYSTEM
+}.distinctUntilChanged()
+suspend fun Context.setAppearance(value: be.localbabymonitor.Appearance) {
+    preferences.edit { it[themeKey] = value.name }
+}

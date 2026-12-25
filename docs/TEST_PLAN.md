@@ -1,10 +1,18 @@
-# Validation through milestone 7
+# Validation through milestone 8
 
 ## Local results on Bazzite
 
-The offline debug, provisioning and unsigned release builds succeeded. 39 JVM tests passed with no skips. These include binary frame boundaries, short reads, partial writes, cancellation, overrun and playback stalls, actual loopback TLS, invitation replay and expiry, credential rejection, USB syntax and freshness, health deadlines, power transitions, calibration rejection, activity cooldown, gate opening, pre-roll and bypass. The APK marker check confirms only the provisioning build includes the private USB request handler. The CLI syntax and invalid-argument path were checked.
+The offline debug, provisioning and unsigned release builds succeeded. 43 JVM tests passed with no skips. These include binary frame boundaries, short reads, partial writes, cancellation, overrun and playback stalls, actual loopback TLS, invitation replay and expiry, credential rejection, USB syntax and freshness, health deadlines, power transitions, calibration rejection, activity cooldown, gate opening, pre-roll and bypass. The APK marker check confirms only the provisioning build includes the private USB request handler. The CLI syntax and invalid-argument path were checked.
 
-Debug lint reported zero errors and 11 warnings. Provisioning lint reported zero errors and four warnings. Open issues include the custom certificate pinning trust manager review, obsolete AndroidX lifecycle lint checks, backup compatibility guidance, version notices and the missing launcher icon.
+Debug lint reported zero errors and 10 warnings. Provisioning lint reported zero errors and three warnings. Open issues include the custom certificate pinning trust manager review, obsolete AndroidX lifecycle lint checks, backup compatibility guidance and version notices.
+
+## Milestone 8 interface validation
+
+Both phones received the updated debug build in place. Both encrypted pairing files remained present. The temporary instrumentation APK was removed from the Pixel after testing.
+
+The Pixel 10a rendered 48 synthetic Compose layouts covering Home, setup, waiting, live, degraded, disconnected, microphone and playback faults, low battery, gated listening, calibration and settings. Each was rendered in Light and Night at 360 dp with normal text and 320 dp with double text. Text-to-card contrast checks passed at 4.5 to 1 or higher for body, secondary, primary and status colors. Visual review found no overlapping or clipped controls in these samples. JVM tests also covered status priority, acknowledgement, waiting for frames and manual address validation. See [the design guide](DESIGN_SYSTEM.md) for reproduction steps.
+
+Manual TalkBack, long translated text, low brightness, live theme changes, notification actions and a new end-to-end session on this build remain unverified. These tests are separate from the earlier audio smoke test below.
 
 ## Two-phone smoke test on 25 December 2026
 
