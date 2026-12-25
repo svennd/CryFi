@@ -1,6 +1,6 @@
 package be.localbabymonitor.security
 
-import be.localbabymonitor.transport.Wire as WireConnection
+import be.localbabymonitor.transport.Wire
 import java.security.*
 import java.security.cert.X509Certificate
 import java.util.Base64
@@ -13,15 +13,15 @@ fun decode(value: String, size: Int) = Base64.getUrlDecoder().decode(value).also
     require(it.size == size && encode(it) == value)
 }
 
-class Ticket(val host: String, val port: Int, val pin: ByteArray, val token: ByteArray) {
-    val id get() = encode(pin.copyOf(12))
+class Ticket(val host: String, val port: Int, val pin: ByteArray, val token: ByteArray, val identifier: ByteArray = randomBytes(12)) {
+    val id get() = encode(identifier)
     fun export() = "LB1|$id|$host|$port|${encode(pin)}|${encode(token)}"
     companion object {
         fun parse(text: String): Ticket {
             require(text.length <= 256)
             val p = text.trim().split('|')
             require(p.size == 6 && p[0] == "LB1" && p[2].matches(Regex("[a-fA-F0-9:.]{2,45}")))
-            return Ticket(p[2], p[3].toInt(), decode(p[4], 32), decode(p[5], 32)).also {
+            return Ticket(p[2], p[3].toInt(), decode(p[4], 32), decode(p[5], 32), decode(p[1], 12)).also {
                 require(it.port in 1..65535 && p[1] == it.id)
             }
         }
@@ -58,11 +58,11 @@ fun tls(keys: Array<KeyManager>? = null, pin: ByteArray? = null): SSLContext =
         init(keys, pin?.let { arrayOf<TrustManager>(PinnedTrust(it)) }, SecureRandom())
     }
 
-fun SSLSocket.negotiate(client: Boolean): WireConnection {
+fun SSLSocket.negotiate(client: Boolean): Wire {
     useClientMode = client
     enabledProtocols = supportedProtocols.filter { it in listOf("TLSv1.3", "TLSv1.2") }.toTypedArray()
     soTimeout = 3500
     tcpNoDelay = true
     startHandshake()
-    return WireConnection(inputStream, outputStream)
+    return Wire(inputStream, outputStream)
 }

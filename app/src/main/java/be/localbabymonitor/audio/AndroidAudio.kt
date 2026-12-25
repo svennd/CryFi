@@ -103,7 +103,14 @@ class AndroidAudio(private val manager: AudioManager) {
         return object : Sink {
             private var route: Int? = null
             private var lastHead = 0
+            private var volumeCheck = 0L
             private fun checkOutput(writing: Boolean = false) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now >= volumeCheck) {
+                    if (manager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0 ||
+                        manager.isStreamMute(AudioManager.STREAM_MUSIC)) throw AudioFailure(Fault.OUTPUT)
+                    volumeCheck = now + 250
+                }
                 if (interrupted.get()) throw AudioFailure(Fault.FOCUS)
                 if (writing && track.underrunCount > 0) throw AudioFailure(Fault.UNDERRUN)
                 val current = track.routedDevice?.id

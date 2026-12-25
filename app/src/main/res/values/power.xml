@@ -1,0 +1,10 @@
+<resources>
+    <string-array name="sources">
+        <item>Unknown source</item><item>Unplugged</item><item>AC</item><item>USB</item>
+        <item>Wireless</item><item>Dock</item><item>Other</item>
+    </string-array>
+    <string-array name="states">
+        <item>Unknown charge state</item><item>Charging</item><item>Full</item>
+        <item>Discharging</item><item>Plugged in, not charging</item>
+    </string-array>
+</resources>

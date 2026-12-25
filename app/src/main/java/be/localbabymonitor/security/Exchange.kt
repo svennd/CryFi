@@ -11,13 +11,13 @@ import javax.net.ssl.*
 const val BABY = "authorized-parent"
 const val PARENT = "paired-baby"
 
-class Peer(val pin: ByteArray, val credentials: ByteArray, val address: Endpoint) {
-    val id get() = encode(pin.copyOf(12))
-    fun pack() = pin + credentials + "${address.host}|${address.port}".toByteArray()
+class Peer(val pin: ByteArray, val credentials: ByteArray, val address: Endpoint, val identifier: ByteArray) {
+    val id get() = encode(identifier)
+    fun pack() = pin + credentials + identifier + "${address.host}|${address.port}".toByteArray()
     companion object {
         fun unpack(data: ByteArray): Peer {
-            val p = String(data.copyOfRange(80, data.size)).split('|')
-            return Peer(data.copyOf(32), data.copyOfRange(32, 80), Endpoint(p[0], p[1].toInt()))
+            val p = String(data.copyOfRange(92, data.size)).split('|')
+            return Peer(data.copyOf(32), data.copyOfRange(32, 80), Endpoint(p[0], p[1].toInt()), data.copyOfRange(80,92))
         }
     }
 }
@@ -37,7 +37,7 @@ suspend fun enroll(context: Context, show: (Ticket, Long, Enrollment) -> Unit) {
         val expiry = elapsedRealtime() + 300000
         val invite = Enrollment(expiry)
         try {
-            show(Ticket(lan.local.hostAddress!!, listener.localPort, pin, invite.issue()), expiry, invite)
+            show(Ticket(lan.local.hostAddress!!, listener.localPort, pin, invite.issue(), vault.publicId()), expiry, invite)
             while (elapsedRealtime() < expiry) {
                 currentCoroutineContext().ensureActive()
                 check(lan.current())
@@ -65,7 +65,7 @@ suspend fun enroll(context: Context, show: (Ticket, Long, Enrollment) -> Unit) {
 suspend fun pair(context: Context, ticket: Ticket) {
     val vault = Vault(context)
     check(vault.read(PARENT) == null)
-    val peer = Peer(ticket.pin, randomBytes(48), Endpoint(ticket.host, ticket.port))
+    val peer = Peer(ticket.pin, randomBytes(48), Endpoint(ticket.host, ticket.port), ticket.identifier)
     val lan = Lan(context)
     val socket = Socket()
     guarded(socket, lan) {

@@ -46,8 +46,8 @@ class Health(start: Long) {
     var audio = start; private set
     var output = start; private set
     private var fault = Phase.NETWORK
-    var alarm = false; private set
-    var snoozeUntil = 0L; private set
+    @Volatile var alarm = false; private set
+    @Volatile var snoozeUntil = 0L; private set
 
     @Synchronized fun begin(id: Long) {
         session = id
@@ -76,10 +76,15 @@ class Health(start: Long) {
         require(seq > sequence)
         received = true; sequence = seq; audio = now
     }
+    @Synchronized fun buffering() { played = false }
     @Synchronized fun playback(now: Long) { played = true; output = now }
     @Synchronized fun acknowledge(now: Long) {
         if (alarm && now >= snoozeUntil) snoozeUntil = now + 30000
     }
+    @Synchronized fun needsReset(now: Long, started: Long): Boolean =
+        now - started >= 3000 && (session == null || mic == 2 ||
+            now - minOf(heartbeat, audio, output, captureTime) >= 2500)
+
     @Synchronized fun tick(now: Long): Phase {
         val state = when {
             session == null -> fault
@@ -100,7 +105,7 @@ class Health(start: Long) {
         }
         healthySince = null
         val last = minOf(since, heartbeat, audio, output, captureTime)
-        if (now - last >= 5000 || state == Phase.MIC) alarm = true
+        if (now - last >= 4800 || state == Phase.MIC) alarm = true
         return state
     }
 }

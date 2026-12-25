@@ -1,6 +1,11 @@
 package be.localbabymonitor
 
 import android.os.Bundle
+import android.view.WindowManager
+import androidx.lifecycle.lifecycleScope
+import be.localbabymonitor.service.Monitor
+import be.localbabymonitor.data.loadOptions
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -18,8 +23,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 class MainActivity : ComponentActivity() {
+    val setup by lazy { PairController(this) }
+    override fun onResume() {
+        super.onResume()
+        handleUsb()
+    }
+    override fun onDestroy() {
+        setup.cancel()
+        super.onDestroy()
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        lifecycleScope.launch { Monitor.settings.value = applicationContext.loadOptions() }
         enableEdgeToEdge()
         setContent {
             val colors = if (isSystemInDarkTheme()) {
@@ -37,30 +53,38 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SetupScreen() {
     var selected by rememberSaveable { mutableStateOf<Role?>(null) }
-    val setup = Setup(selected)
-    val reset = { selected = setup.reset().role }
-    BackHandler(enabled = selected != null, onBack = reset)
+    val snapshot by Monitor.state.collectAsState()
+    val activity = androidx.activity.compose.LocalActivity.current as MainActivity
+    val controller = activity.setup
+    val role = snapshot.role ?: controller.role ?: selected
+    var testing by remember { mutableStateOf(false) }
+    val reset = {
+        controller.cancel()
+        selected = null
+        controller.role = null
+        testing = false
+    }
+    BackHandler(enabled = role != null && snapshot.role == null, onBack = reset)
     Surface(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-            Text(stringResource(R.string.inactive), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.preview))
-            if (setup.role == null) Text(stringResource(R.string.choose))
-            if (setup.role != null) {
-                LocalAudioPanel(setup.role, reset)
-                return@Column
-            }
-            for (role in Role.entries) {
-                val baby = role == Role.BABY
-                val label = stringResource(if (baby) R.string.baby else R.string.parent)
-                Button(
-                    onClick = { selected = setup.choose(role).role },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                ) { Text(label) }
-                Text(stringResource(if (baby) R.string.send else R.string.listen))
+        key(role, snapshot.role, testing) {
+            Column(
+                Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+                when {
+                    snapshot.role != null -> ActivePanel(snapshot, activity)
+                    role == null -> {
+                        Text(stringResource(R.string.select))
+                        for (choice in Role.entries) {
+                            val baby = choice == Role.BABY
+                            Action(if (baby) R.string.baby else R.string.parent) { selected = choice }
+                            Text(stringResource(if (baby) R.string.send else R.string.listen))
+                        }
+                    }
+                    testing -> LocalAudioPanel(role, reset)
+                    else -> PairPanel(role, activity, reset) { testing = true }
+                }
             }
         }
     }

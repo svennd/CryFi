@@ -1,13 +1,11 @@
 <resources>
     <string name="app_name">Local Baby Monitor</string>
-    <string name="choose">How will you use this phone?</string>
     <string name="baby">Baby device</string>
     <string name="parent">Parent device</string>
     <string name="send">Place this phone in the baby’s room to send sound.</string>
     <string name="listen">Keep this phone with you to listen and receive alerts.</string>
     <string name="change">Change role</string>
     <string name="inactive">Monitoring is off</string>
-    <string name="preview">Local audio test only. No connection or alarms.</string>
     <string name="instructions">Speak for three seconds, then listen on this phone. Audio stays in memory during the test. Check media volume and connected headphones first.</string>
     <string name="ready">If asked, allow microphone access and tap Start again.</string>
     <string name="denied">Microphone permission is required. Allow access in app settings if needed.</string>
@@ -39,8 +37,8 @@
     <string name="stop_monitor">Stop monitoring</string>
     <string name="parent_battery">Parent battery low</string>
     <string name="alarm_text">Monitoring interrupted · %1$s</string>
-    <string name="low">Baby battery below 20%%</string>
-    <string name="critical">Baby battery below 10%%</string>
+    <string name="low">Baby battery below 20%</string>
+    <string name="critical">Baby battery below 10%</string>
     <string name="unplugged">Baby charger disconnected</string>
     <string name="drain">Baby battery falling while plugged in</string>
     <string name="activity">Sound activity detected</string>
@@ -49,7 +47,7 @@
     <string name="test_alarm">Test alarm</string>
     <string name="alarm_test">Alarm test · Confirm that you can hear this warning.</string>
     <string name="ack">Acknowledge for 30 seconds</string>
-    <string name="snoozed">Alarm repeats in %1$d seconds</string>
+    <string name="snoozed">Alarm repeats in %1$d s</string>
     <string name="retry">Retry now</string>
     <string name="pair">Open pairing for five minutes</string>
     <string name="import_pair">Pair with baby</string>
@@ -62,12 +60,11 @@
     <string name="pair_error">Pairing failed or expired. Check Wi-Fi and permissions. If confirmation was lost, try connecting before removing the pending pairing.</string>
     <string name="pair_done">Paired · Monitoring is off</string>
     <string name="pending">Pairing unconfirmed · Start to retry authentication</string>
-    <string name="pair_time">Private pairing string · expires in %1$d seconds</string>
+    <string name="pair_time">Private pairing string · expires in %1$d s</string>
     <string name="pair_help">Transfer directly to the parent. Keep this code private.</string>
     <string name="warning">Test with both screens locked. Muting, Do Not Disturb, system suspension or a stopped parent can prevent alarms. Do not rely on this build for supervision.</string>
     <string name="alarm_blocked">Notifications or alarm audio are disabled. Check system settings.</string>
     <string name="local_test">Local audio test</string>
-    <string name="active_role">%1$s</string>
     <string name="battery">Baby battery · %1$s · %2$s · %3$s · %4$d s ago</string>
     <string name="stale">Last known</string>
     <string name="unknown">Unknown</string>
@@ -102,7 +99,6 @@
     <string name="speaker">Phone speaker</string>
     <string name="mode_delay">%1$s · %2$d ms added delay</string>
     <string name="value">%1$s · %2$d %3$s</string>
-    <string name="back">Back</string>
     <string name="permission_help">Allow microphone access on the baby phone and notifications on both phones. Allow local network access when requested.</string>
     <string name="settings">System settings</string>
     <string name="select">Choose a role on each phone. Connect both to the same Wi-Fi.</string>

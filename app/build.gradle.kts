@@ -13,6 +13,19 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+    buildTypes {
+        create("provisioning") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".provisioning"
+            matchingFallbacks += "debug"
+        }
+    }
+    sourceSets {
+        getByName("provisioning").kotlin.srcDir("src/usb/kotlin")
+        getByName("test").kotlin.srcDir("src/usb/kotlin")
+        getByName("debug").kotlin.srcDir("src/ordinary/java")
+        getByName("release").kotlin.srcDir("src/ordinary/java")
+    }
     buildFeatures { compose = true }
 }
 

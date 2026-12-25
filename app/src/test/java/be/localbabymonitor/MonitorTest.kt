@@ -127,4 +127,54 @@ class MonitorTest {
         assertEquals(1, (0..100).count { d.detect(-25.0,it*20L,s) })
         assertFalse(d.detect(-80.0,50000,s))
     }
+
+    @Test fun stalledCaptureCannotHideBehindNewStatusMessages() {
+        val h = Health(0)
+        h.begin(42)
+        h.good(10)
+        h.tick(10)
+        for (now in listOf(2020L, 3100L, 5010L)) {
+            h.raw(now, now)
+            h.playback(now)
+            h.status(beat(now).copy(sequence = 10), now)
+            assertEquals(Phase.AUDIO, h.tick(now))
+        }
+        assertTrue(h.alarm)
+        assertTrue(h.needsReset(5010,0))
+    }
+
+    @Test fun micFailureAlarmsImmediatelyAndSnoozeExpires() {
+        val h = Health(0)
+        h.begin(42)
+        h.status(beat(1).copy(capture = 2), 1)
+        assertEquals(Phase.MIC,h.tick(1))
+        assertTrue(h.alarm)
+        h.acknowledge(100)
+        h.acknowledge(200)
+        assertEquals(30100L,h.snoozeUntil)
+        assertEquals(Phase.MIC,h.tick(30101))
+        assertTrue(h.alarm)
+    }
+
+    @Test fun droppedShortNoiseDoesNotOpenGate() {
+        val gate = Gate()
+        val s = Settings(mode = Mode.FIXED, delayMs = 0)
+        repeat(5) { gate.process(frame(it),-10.0,s) }
+        assertFalse(gate.passing)
+        repeat(10) { gate.process(frame(5+it),-40.0,s) }
+        assertTrue(gate.passing)
+        repeat(200) { gate.process(frame(15+it),-70.0,s) }
+        assertFalse(gate.passing)
+    }
+
+    @Test fun peerRecordContainsNoEnrollmentToken() {
+        val ticket = Ticket("fd00::1",5001,randomBytes(32),token)
+        val saved = Peer(ticket.pin, secret, be.localbabymonitor.discovery.Endpoint(ticket.host,ticket.port), ticket.identifier)
+        val peer = Peer.unpack(saved.pack())
+        assertArrayEquals(ticket.pin, peer.pin)
+        assertArrayEquals(secret, peer.credentials)
+        assertEquals(ticket.id, peer.id)
+        assertEquals(ticket.host, peer.address.host)
+        assertEquals(92 + "fd00::1|5001".length, saved.pack().size)
+    }
 }

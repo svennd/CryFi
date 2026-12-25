@@ -16,6 +16,8 @@ import java.net.*
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.Semaphore
 
 private fun longBytes(t: Long) = ByteBuffer.allocate(8).putLong(t).array()
 private fun ByteArray.number() = ByteBuffer.wrap(this).long
@@ -31,18 +33,20 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
 
     suspend fun serve() = coroutineScope {
         val auth = requireNotNull(vault.read(BABY))
-        val id = encode(vault.identity().copyOf(12))
+        val id = encode(vault.publicId())
         val tls = vault.server()
         val lan = Lan(context)
         lan.listen().use { listener ->
             val display = "${lan.local.hostAddress}|${listener.localPort}"
             state.update { it.copy(phase = Phase.WAITING, endpoint = display) }
             lan.advertise(id, listener.localPort).use {
-                var active: Job? = null
+                val slots = Semaphore(3)
+                val streaming = AtomicBoolean()
                 while (isActive && lan.current()) {
                     val socket = try { listener.accept() } catch (_: SocketTimeoutException) { continue }
-                    if (active?.isActive == true) { socket.close(); continue }
-                    active = launch(Dispatchers.IO) {
+                    if (streaming.get() || !slots.tryAcquire()) { socket.close(); continue }
+                    launch(Dispatchers.IO) {
+                        var owner = false
                         try {
                             guarded(socket, lan) { extend ->
                                 lan.address(socket.inetAddress.hostAddress!!)
@@ -50,19 +54,25 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                                 wire.hello()
                                 val credentials = wire.receive(Kind.AUTH).second
                                 require(MessageDigest.isEqual(auth, digest(credentials)))
+                                check(streaming.compareAndSet(false, true))
+                                owner = true
                                 val session = randomBytes(8)
                                 wire.send(Kind.OK, session)
                                 state.update { it.copy(phase = Phase.CONNECTED) }
                                 transmit(wire, session.number(), extend)
                             }
                         } catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { delay(300) }
+                        catch (_: Exception) { if (!owner) delay(500) }
                         finally {
-                            state.update { it.copy(phase = if (it.phase == Phase.MIC) Phase.MIC else Phase.WAITING) }
+                            if (owner) {
+                                if (isActive) state.update {
+                                    it.copy(phase = if (it.phase == Phase.MIC) Phase.MIC else Phase.WAITING)
+                                }
+                                streaming.set(false)
+                            }
                         }
-                    }
+                    }.invokeOnCompletion { socket.close(); slots.release() }
                 }
-                active?.cancel()
             }
         }
     }
@@ -121,8 +131,10 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
         val peer = Peer.unpack(saved ?: requireNotNull(vault.read("pending")))
         val lan = Lan(context)
         val manual = Monitor.manual.trim()
-        val address = if (manual.isNotEmpty()) Endpoint(manual.substringBeforeLast('|'), manual.substringAfterLast('|').toInt())
-            else lan.find(peer.id) ?: lastEndpoint ?: peer.address
+        val address = if (manual.isNotEmpty()) {
+            require('|' in manual)
+            Endpoint(manual.substringBeforeLast('|'), manual.substringAfterLast('|').toInt())
+        } else lan.find(peer.id) ?: lastEndpoint ?: peer.address
         val socket = Socket()
         guarded(socket, lan) { extend ->
             lan.connect(socket, address)
@@ -134,7 +146,20 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
             }
             lastEndpoint = address
             health.begin(session)
-            receive(wire, health, extend)
+            coroutineScope {
+                val started = elapsedRealtime()
+                launch {
+                    while (isActive) {
+                        delay(100)
+                        val now = elapsedRealtime()
+                        if (Monitor.retry || health.needsReset(now, started)) {
+                            socket.close()
+                            break
+                        }
+                    }
+                }
+                receive(wire, health, extend)
+            }
         }
     }
 
@@ -152,7 +177,12 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
             try {
                 combine(Monitor.settings, state.map { it.calibration > 0 }.distinctUntilChanged()) { options, calibrating ->
                     if (calibrating) options.copy(mode = Mode.CONTINUOUS) else options
+                }.map { options ->
+                    // Alert and battery preferences must not interrupt playout.
+                    options.copy(alerts = false, alertDb = -35, alertMs = 300, cooldown = 30,
+                        unplug = true, drainMinutes = 5)
                 }.distinctUntilChanged().collectLatest { options ->
+                    health.buffering()
                     val gate = Gate()
                     val filtered = frames.receiveAsFlow().mapNotNull { frame ->
                         try {
@@ -175,6 +205,7 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
         while (isActive) {
             val (kind, body) = wire.receive(Kind.STATUS, Kind.AUDIO, Kind.PING, Kind.PONG, Kind.ERROR, Kind.STOP)
             val now = elapsedRealtime()
+            ensureActive()
             when (kind) {
                 Kind.PING -> wire.send(Kind.PONG, body)
                 Kind.PONG -> {
@@ -187,6 +218,8 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                     val b = Beat.parse(body)
                     health.status(b, now)
                     val s = Monitor.settings.value
+                    if (b.power.source > 1) context.getSystemService(android.app.NotificationManager::class.java)
+                        .cancel(be.localbabymonitor.R.string.unplugged)
                     for (warning in powerWatch.update(b.power, now, s.drainMinutes * 60000L))
                         if (s.unplug || warning != Warning.UNPLUGGED) notify(warning)
                     state.update { it.copy(power = b.power, lastPower = now, drops = b.drops) }

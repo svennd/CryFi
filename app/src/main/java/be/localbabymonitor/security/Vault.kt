@@ -19,11 +19,12 @@ class Vault(context: Context) {
             .setBlockModes("GCM").setEncryptionPaddings("NoPadding").setKeySize(256).build())
         generateKey()
     }
+    fun publicId(): ByteArray = read("discovery-id") ?: randomBytes(12).also { save("discovery-id", it) }
     fun identity(): ByteArray {
         if (!store.containsAlias("identity")) {
             KeyPairGenerator.getInstance("EC", "AndroidKeyStore").apply {
                 initialize(KeyGenParameterSpec.Builder("identity", KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
-                    .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1")).setDigests("SHA-256","SHA-384","SHA-512")
+                    .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1")).setDigests(KeyProperties.DIGEST_NONE, "SHA-256", "SHA-384", "SHA-512")
                     .setCertificateNotBefore(Date(0)).setCertificateNotAfter(Date(System.currentTimeMillis() + 315576000000L)).build())
                 generateKeyPair()
             }
