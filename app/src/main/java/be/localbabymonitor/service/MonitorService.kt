@@ -142,7 +142,7 @@ class MonitorService : Service() {
                     if (role == Role.BABY) session.serve() else session.listen(health)
                 } catch (e: CancellationException) { throw e }
                 catch (e: AudioFailure) { reason = if (e.fault == Fault.INPUT) Phase.MIC else Phase.OUTPUT }
-                catch (_: Exception) { /* Network and authentication failures stay disconnected. */ }
+                catch (e: Exception) { android.util.Log.w("LocalMonitor", "Session ended: ${e.javaClass.simpleName}") }
                 ensureActive()
                 if (role == Role.PARENT) {
                     health.disconnect(reason)

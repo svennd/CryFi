@@ -182,22 +182,35 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                     options.copy(alerts = false, alertDb = -35, alertMs = 300, cooldown = 30,
                         unplug = true, drainMinutes = 5)
                 }.distinctUntilChanged().collectLatest { options ->
-                    health.buffering()
-                    val gate = Gate()
-                    val filtered = frames.receiveAsFlow().mapNotNull { frame ->
-                        try {
-                            gate.process(frame, levels(frame.pcm).rms, options).also {
-                                if (state.value.passing != gate.passing) state.update { it.copy(passing = gate.passing) }
+                    var lastRefill: Long? = null
+                    while (isActive) {
+                        health.buffering()
+                        val gate = Gate()
+                        val filtered = frames.receiveAsFlow().mapNotNull { frame ->
+                            try {
+                                gate.process(frame, levels(frame.pcm).rms, options).also {
+                                    if (state.value.passing != gate.passing) state.update { it.copy(passing = gate.passing) }
+                                }
+                            } catch (_: Exception) {
+                                Monitor.settings.value = Settings()
+                                state.update { it.copy(filterError = true) }
+                                null
                             }
-                        } catch (_: Exception) {
-                            Monitor.settings.value = Settings()
-                            state.update { it.copy(filterError = true) }
-                            null
+                        }
+                        try {
+                            pipeline.playStream({ audio.speaker({ health.playback(elapsedRealtime()) }, health::buffering) { route ->
+                                state.update { it.copy(route = route) }
+                            } }, filtered, prime = 6)
+                            break
+                        } catch (e: AudioFailure) {
+                            val now = elapsedRealtime()
+                            android.util.Log.w("LocalMonitor", "Playback fault: ${e.fault}")
+                            if (e.fault != Fault.UNDERRUN || now - (lastRefill ?: -5000L) < 2000) throw e
+                            // A single jitter burst requires fresh playout, not a new TLS handshake.
+                            lastRefill = now
+                            while (frames.tryReceive().isSuccess) { }
                         }
                     }
-                    pipeline.playStream({ audio.speaker({ health.playback(elapsedRealtime()) }) { route ->
-                        state.update { it.copy(route = route) }
-                    } }, filtered)
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { health.disconnect(Phase.OUTPUT); throw AudioFailure(Fault.OUTPUT) }

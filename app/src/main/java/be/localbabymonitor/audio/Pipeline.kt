@@ -80,13 +80,14 @@ class Pipeline(private val nowNs: () -> Long) {
             }
         }
 
-    // Prime with 80 ms. Keep at most 200 ms outstanding, including AudioTrack.
+    // Prime with 80–120 ms. Keep at most 200 ms outstanding, including AudioTrack.
     suspend fun replay(open: () -> Sink, frames: List<ByteArray>) {
         require(frames.size >= 4)
         playStream(open, frames.asFlow().map { AudioCodec.read(it.inputStream()) })
     }
 
-    suspend fun playStream(open: () -> Sink, incoming: Flow<AudioFrame>) {
+    suspend fun playStream(open: () -> Sink, incoming: Flow<AudioFrame>, prime: Int = 4) {
+        require(prime in 4..6)
         open().use { sink ->
             var lastHead = 0L
             var previous = 0
@@ -118,12 +119,12 @@ class Pipeline(private val nowNs: () -> Long) {
                 lastArrival = arrival
                 awaitHead((index - 9) * SAMPLES)
                 transfer(frame.pcm, Fault.OUTPUT, sink::write)
-                if (++index == 4L) {
+                if (++index == prime.toLong()) {
                     sink.play()
                     movedAt = nowNs()
                 }
             }
-            if (index < 4) throw AudioFailure(Fault.UNDERRUN)
+            if (index < prime) throw AudioFailure(Fault.UNDERRUN)
             awaitHead(index * SAMPLES)
         }
     }

@@ -1,6 +1,6 @@
 # Local Baby Monitor
 
-Development build through milestone 7. The app supports one baby phone and one parent on the same Wi-Fi subnet. No account or internet service is needed. **Two-phone operation has not been validated. Do not rely on this build for supervision.** A suspended or stopped parent cannot deliver alarms.
+Development build through milestone 7. The app supports one baby phone and one parent on the same Wi-Fi subnet. No account or internet service is needed. **A short two-phone test showed intermittent dropouts. Do not rely on this build for supervision.** A suspended or stopped parent cannot deliver alarms.
 
 ## Build on this Bazzite machine
 
@@ -48,10 +48,10 @@ See [protocol](docs/PROTOCOL.md), [security](docs/SECURITY.md), [USB provisionin
 4. The microphone stops before playback. Listen for clear speech without gaps or repeated syllables. Verify the microphone indicator clears. A completed test cannot establish audibility.
 5. Repeat and tap **Stop test** during capture and playback. Check that leaving the app or locking the phone cancels the test. Try denying permission and muting media volume. Confirm the test reports a problem and can be restarted.
 
-The test holds at most 150 encoded [audio frames](docs/PROTOCOL.md) in RAM and clears them on exit. No file or network output is used. Capture uses an eight-frame queue. Playback primes four frames and caps outstanding audio at ten frames. The test deliberately separates capture and playback to avoid feedback. Its delay does not measure live monitoring latency.
+The test holds at most 150 encoded [audio frames](docs/PROTOCOL.md) in RAM and clears them on exit. No file or network output is used. Capture uses an eight-frame queue. Local replay primes four frames and live listening primes six frames. Playback caps outstanding audio at ten frames. The test deliberately separates capture and playback to avoid feedback. Its delay does not measure live monitoring latency.
 
 The test requires 16 kHz mono PCM16. Unsupported devices report failure. On a device or stream fault, restart manually to create fresh audio resources. Older Android versions below API 29 lack the recording silencing check. Live sessions attempt to reconnect while both services remain running.
 
 ## Pending validation
 
-Physical installation, local capture and playback, screen-off monitoring, alarm delivery, recovery and an eight-hour test on the actual pair of phones remain pending. See [the specification](ANDROID_BABY_MONITOR_SPEC.md) for milestones and acceptance criteria.
+The Xiaomi Mi A2 Lite and Pixel 10a passed a short live audio and screen-off check. The user heard the loss alarm after a deliberate service stop. Initial dropouts and repeated reconnection attempts need investigation. Actual Wi-Fi outages, locked-screen alarm delivery and eight-hour endurance remain unverified. See [the test report](docs/TEST_PLAN.md).

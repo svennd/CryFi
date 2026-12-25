@@ -61,6 +61,20 @@ class PipelineTest {
         assertEquals(48000, output.head)
     }
 
+    @Test fun livePlaybackPrimesSixFramesAndDrainsInOrder() = runBlocking {
+        val output = Output()
+        pipeline.playStream({ output }, (0 until 40).asFlow().map(::frame), prime = 6)
+        assertEquals(6 * SAMPLES, output.startedAt)
+        assertEquals(40 * SAMPLES, output.head)
+        assertArrayEquals(ShortArray(output.head) { it.toShort() }, output.samples.toShortArray())
+    }
+
+    @Test fun invalidPrimeCannotOpenOutput() {
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { pipeline.playStream({ error("unexpected open") }, emptyFlow(), prime = 11) }
+        }
+    }
+
     @Test fun failedReadDoesNotInventAudio() {
         val input = object : Input() {
             override fun read(buffer: ShortArray, offset: Int, count: Int) = -2

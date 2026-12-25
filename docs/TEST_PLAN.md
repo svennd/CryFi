@@ -2,13 +2,23 @@
 
 ## Local results on Bazzite
 
-The offline debug, provisioning and unsigned release builds succeeded. 33 JVM tests passed with no skips. These include binary frame boundaries, short reads, partial writes, cancellation, overrun and playback stalls, actual loopback TLS, invitation replay and expiry, credential rejection, USB syntax and freshness, health deadlines, power transitions, calibration rejection, activity cooldown, gate opening, pre-roll and bypass. The APK marker check confirms only the provisioning build includes the private USB request handler. The CLI syntax and invalid-argument path were checked.
+The offline debug, provisioning and unsigned release builds succeeded. 35 JVM tests passed with no skips. These include binary frame boundaries, short reads, partial writes, cancellation, overrun and playback stalls, actual loopback TLS, invitation replay and expiry, credential rejection, USB syntax and freshness, health deadlines, power transitions, calibration rejection, activity cooldown, gate opening, pre-roll and bypass. The APK marker check confirms only the provisioning build includes the private USB request handler. The CLI syntax and invalid-argument path were checked.
 
 Debug lint reported zero errors and 11 warnings. Provisioning lint reported zero errors and four warnings. Open issues include the custom certificate pinning trust manager review, obsolete AndroidX lifecycle lint checks, backup compatibility guidance, version notices and the missing launcher icon.
 
+## Two-phone smoke test on 25 December 2026
+
+The Mi A2 Lite (Android 10, API 29) served as baby and the Pixel 10a (Android 17, API 37) as parent. Both used ordinary debug APKs on the same Wi-Fi subnet with USB connected. The Xiaomi had previously passed local speech replay. Both confirmed pairing via the full text invitation. The user heard clear live speech on the Pixel speaker.
+
+The first stream dropped out repeatedly. The updated Pixel build primes 120 ms of live audio, handles temporary ducking separately from sustained focus loss and can refill after an isolated underrun. The Xiaomi retained the earlier capture build. Pairing survived the Pixel update.
+
+Stopping the baby service deliberately resulted in EOF at 07:22:46.478 on the Pixel. Android logged an alarm audio focus request at 07:22:50.822 (4.34 seconds later). The user confirmed hearing the alarm. This estimates alarm initiation, not measured acoustic latency. A separate host-side poll saw the warning 5.46 seconds after initiating the stop tap, including ADB overhead. The Pixel display was awake during the loss test.
+
+After the baby service was restarted, automatic reconnect took multiple attempts. An illegal state and a playback route fault occurred before sustained playback resumed around 07:23:09. The Pixel continued to report Monitoring for a subsequent 65-second check with both displays off and no new session faults observed. Both apps were then force-stopped over USB and Xiaomi microphone shutdown was verified. No unattended reliability conclusion follows from this short check.
+
 ## Physical tests pending
 
-No phone was listed by ADB during this run. No APK installation, Android instrumentation, live Wi-Fi session or overnight test was performed. Use the actual pair and repeat on API 26 and a current release where available. Record device models, OS, power policy, output route, DND, notification channel configuration and times. Use a separate supervision method throughout testing.
+Repeat after investigating the intermittent failures. Test actual Wi-Fi loss with the parent locked, unplugged operation and the full overnight duration. Use the actual pair and repeat on API 26 and a current release where available. Record device models, OS, power policy, output route, DND, notification channel configuration and times. Use a separate supervision method throughout testing.
 
 1. Install the normal debug APK on both phones. Check first-run permission denial and grant, local speech test, QR and full text transfer, bad code, expiry, cancellation and removal. Check lost acknowledgement retry. Verify that no unpaired microphone frames are sent.
 2. Start both roles on the same subnet. Disconnect WAN. Test DNS-SD and manual addresses with multicast blocked. Check isolation, VPN and Wi-Fi loss, no cellular fallback, re-addressing and reauthentication. Measure continuous delay with a common external clock and an audible impulse. Target under 300 ms on a healthy LAN.

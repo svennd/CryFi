@@ -67,9 +67,9 @@ class AndroidAudio(private val manager: AudioManager) {
         throw AudioFailure(Fault.INPUT)
     }
 
-    fun speaker(): Sink = speaker({}, {})
+    fun speaker(): Sink = speaker({}, {}, {})
 
-    fun speaker(onProgress: () -> Unit, onRoute: (Int) -> Unit): Sink {
+    fun speaker(onProgress: () -> Unit, onInterrupted: () -> Unit, onRoute: (Int) -> Unit): Sink {
         val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
         val channel = AudioFormat.CHANNEL_OUT_MONO
@@ -78,9 +78,19 @@ class AndroidAudio(private val manager: AudioManager) {
         if (minimum <= 0 || manager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0)
             throw AudioFailure(Fault.OUTPUT)
         val interrupted = AtomicBoolean()
+        val ducked = AtomicBoolean()
         val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-            .setAudioAttributes(attributes).setWillPauseWhenDucked(true)
-            .setOnAudioFocusChangeListener { if (it < 0) interrupted.set(true) }.build()
+            .setAudioAttributes(attributes)
+            .setOnAudioFocusChangeListener { change ->
+                when {
+                    change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                        ducked.set(true)
+                        onInterrupted()
+                    }
+                    change < 0 -> interrupted.set(true)
+                    else -> ducked.set(false)
+                }
+            }.build()
         if (manager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
             throw AudioFailure(Fault.FOCUS)
         val track = try {
@@ -88,10 +98,10 @@ class AndroidAudio(private val manager: AudioManager) {
                 .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setEncoding(encoding)
                     .setChannelMask(channel).build())
                 .setTransferMode(AudioTrack.MODE_STREAM)
-                .setBufferSizeInBytes(maxOf(minimum, PCM_BYTES * 4)).build()
+                .setBufferSizeInBytes(maxOf(minimum, PCM_BYTES * 6)).build()
                 .also {
                     if (it.state != AudioTrack.STATE_INITIALIZED || it.sampleRate != RATE ||
-                        it.bufferSizeInFrames < SAMPLES * 4) {
+                        it.bufferSizeInFrames < SAMPLES * 6) {
                         it.release()
                         throw AudioFailure(Fault.OUTPUT)
                     }
@@ -125,7 +135,7 @@ class AndroidAudio(private val manager: AudioManager) {
             override fun playedSamples(): Int {
                 checkOutput()
                 val head = track.playbackHeadPosition
-                if (head != lastHead) onProgress()
+                if (head != lastHead && !ducked.get()) onProgress()
                 lastHead = head
                 return head
             }
