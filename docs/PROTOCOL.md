@@ -12,3 +12,12 @@ The local test uses only the AUDIO codec. No listener or network session exists 
 | 22 | 320 signed int16 LE | Mono PCM at 16 kHz, 20 ms |
 
 Each frame totals 662 bytes. Kotlin Long holds the raw 64 bits. Compare timestamps only within the sender clock domain. A short frame, unexpected type, nonzero flags or any other length is fatal. Never attempt to resynchronize by scanning PCM. Callers must bound socket reads with deadlines.
+
+## LAN session
+
+Every control uses the same header as AUDIO. Fixed payload sizes below are mandatory. All integers use big endian. Close on errors without disclosing the credential failure reason.
+
+1. Parent sends HELLO (1, one byte version 1), then PAIR (2, 32 token bytes followed by 16 parent ID bytes and 32 secret bytes) or AUTH (4, ID and secret only).
+2. After validation the baby replies OK (5, eight random session bytes). PAIR closes here. AUTH starts the stream. Invalid credentials close the connection without OK.
+3. Baby sends AUDIO and STATUS (6, 62 bytes). STATUS fields are session, heartbeat sequence, capture sequence (-1 for none), capture age ms, drop count (five int64), battery percent (-1 unknown), source (0 unknown, 1 unplugged, 2 AC, 3 USB, 4 wireless, 5 dock, 6 other), state (0 unknown, 1 charging, 2 full, 3 discharging, 4 plugged idle), capture state (0 starting, 1 healthy, 2 failed), RMS and peak in hundredths of dBFS (two int32), battery present (0 unknown, 1 yes, 2 no), health code and temperature in tenths Celsius (two int32, -1 and INT_MIN unknown), reserved zero byte.
+4. Either side may send PING (7, eight bytes of sender monotonic time) and must echo PONG (8, same eight bytes). STOP (9, one zero byte) and ERROR (10, one byte, 1 capture or 2 output) end a stream. EOF is also terminal.

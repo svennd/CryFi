@@ -67,7 +67,9 @@ class AndroidAudio(private val manager: AudioManager) {
         throw AudioFailure(Fault.INPUT)
     }
 
-    fun speaker(): Sink {
+    fun speaker(): Sink = speaker({}, {})
+
+    fun speaker(onProgress: () -> Unit, onRoute: (Int) -> Unit): Sink {
         val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
         val channel = AudioFormat.CHANNEL_OUT_MONO
@@ -100,11 +102,13 @@ class AndroidAudio(private val manager: AudioManager) {
         }
         return object : Sink {
             private var route: Int? = null
+            private var lastHead = 0
             private fun checkOutput(writing: Boolean = false) {
                 if (interrupted.get()) throw AudioFailure(Fault.FOCUS)
                 if (writing && track.underrunCount > 0) throw AudioFailure(Fault.UNDERRUN)
                 val current = track.routedDevice?.id
                 if (route != null && route != current) throw AudioFailure(Fault.ROUTE)
+                if (route == null && current != null) onRoute(track.routedDevice?.type ?: 0)
                 route = current
             }
             override fun play() {
@@ -113,7 +117,10 @@ class AndroidAudio(private val manager: AudioManager) {
             }
             override fun playedSamples(): Int {
                 checkOutput()
-                return track.playbackHeadPosition
+                val head = track.playbackHeadPosition
+                if (head != lastHead) onProgress()
+                lastHead = head
+                return head
             }
             override fun write(buffer: ShortArray, offset: Int, count: Int): Int {
                 checkOutput(writing = true)
