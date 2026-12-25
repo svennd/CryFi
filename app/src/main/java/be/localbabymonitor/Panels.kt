@@ -30,6 +30,7 @@ import androidx.compose.ui.res.*
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import be.localbabymonitor.monitoring.*
+import be.localbabymonitor.security.*
 import be.localbabymonitor.service.*
 import com.google.zxing.*
 import com.google.zxing.qrcode.QRCodeWriter
@@ -63,7 +64,7 @@ fun PairPanel(role: Role, activity: MainActivity, go: (Page) -> Unit, test: () -
     var ready by remember { mutableStateOf(false) }
     var missing by remember { mutableStateOf(activity.needed(role)) }
     var blocked by remember { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf(false) }
+    val active = state.role != null
     var input by remember { mutableStateOf("") }
     var manual by remember { mutableStateOf(Monitor.manual) }
     val baby = role == Role.BABY
@@ -84,11 +85,11 @@ fun PairPanel(role: Role, activity: MainActivity, go: (Page) -> Unit, test: () -
     LaunchedEffect(role, state.role) {
         try { c.refresh(role); ready = true } catch (_: Exception) { c.message = R.string.failed }
     }
-    MonitorStatusBanner(state, paired = ready && c.linked)
+    if (!active) MonitorStatusBanner(state, paired = ready && c.linked)
 
     if (c.message != 0) Text(stringResource(c.message), color = MaterialTheme.colorScheme.error)
     if (c.busy) {
-        Secondary(R.string.cancel) { c.cancel() }
+        if (c.ticket != null) Secondary(R.string.cancel) { c.cancel() }
         c.ticket?.let {
             Text(stringResource(R.string.pair_time, ((c.expiry - now()) / 1000).coerceAtLeast(0)))
             Text(stringResource(R.string.pair_help))
@@ -96,6 +97,15 @@ fun PairPanel(role: Role, activity: MainActivity, go: (Page) -> Unit, test: () -
         } ?: CircularProgressIndicator()
         return
     }
+    if (ready) {
+        val connected by parentAccess.connected.collectAsState()
+        PairedPhones(c.phones,connected,baby,active,c.pending,c::editParent,c::forgetBaby)
+        if (baby && missing.isEmpty()) {
+            if (c.phones.size >= MAX_PARENTS) Note(stringResource(R.string.parent_limit,MAX_PARENTS))
+            else Action(if (c.linked) R.string.add_parent else R.string.pair) { c.run(role) }
+        }
+    }
+    if (active) return
     if (missing.isNotEmpty()) {
         Title(R.string.permission_title)
         Text(stringResource(R.string.permission_help))
@@ -137,11 +147,7 @@ fun PairPanel(role: Role, activity: MainActivity, go: (Page) -> Unit, test: () -
                     }
                 }
             }
-            if (confirm) Confirm(R.string.forget,R.string.remove_help,R.string.confirm,{ confirm = false }) {
-                c.run(role,remove = true); confirm = false
-            }
-        } else if (baby) Action(R.string.pair) { c.run(role) }
-        else {
+        } else if (!baby) {
             Panel {
                 Text(stringResource(R.string.pair_help_parent))
                 ScanPairing(activity) { text ->
@@ -164,8 +170,52 @@ fun PairPanel(role: Role, activity: MainActivity, go: (Page) -> Unit, test: () -
         MenuRow(R.string.diagnostics, Icons.Default.Info) { go(Page.DIAGNOSTICS) }
     }
     Note(stringResource(R.string.warning))
-    if (ready && (c.linked || c.pending)) TextButton(onClick = { confirm = true }) {
-        Text(stringResource(R.string.forget),color = MaterialTheme.colorScheme.error)
+}
+
+@Composable
+internal fun PairedPhones(phones: List<Phone>,connected: Set<String>,baby: Boolean,active: Boolean,
+                          pending: Boolean,editParent: (String,String?) -> Unit,forgetBaby: () -> Unit) {
+    if (phones.isEmpty()) {
+        Note(stringResource(R.string.none_paired))
+        return
+    }
+    Note(stringResource(if (baby) R.string.match_parent else R.string.match_baby))
+    for (phone in phones) key(phone.id) {
+        val label = phone.name.ifBlank { stringResource(if (baby) R.string.parent else R.string.baby) }
+        var confirm by remember { mutableStateOf(false) }
+        var rename by remember { mutableStateOf(false) }
+        var name by remember(phone.name) { mutableStateOf(phone.name) }
+        Panel {
+            Text(label,style = MaterialTheme.typography.titleLarge)
+            Note(stringResource(R.string.pair_id,phone.id))
+            if (baby) {
+                val online = phone.id in connected
+                Text(stringResource(if (online) R.string.listening_now else R.string.disconnected),
+                    color = if (online) Tone.HEALTHY.color() else Tone.QUIET.color())
+                if (rename) {
+                    OutlinedTextField(name,{ name = it.take(32) },singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),label = { Text(stringResource(R.string.phone_name)) })
+                    Secondary(R.string.apply) { editParent(phone.id,name); rename = false }
+                    TextButton(onClick = { rename = false; name = phone.name }) { Text(stringResource(R.string.cancel)) }
+                } else Secondary(R.string.rename_phone) { rename = true }
+            } else if (pending) Note(stringResource(R.string.pending))
+            if (!baby && active) Note(stringResource(R.string.remove_locked))
+            else if (!rename) TextButton(onClick = { confirm = true }) {
+                Text(stringResource(R.string.forget),color = MaterialTheme.colorScheme.error)
+            }
+        }
+        if (confirm) AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(stringResource(R.string.remove_phone,label,phone.id)) },
+            text = { Text(stringResource(if (baby) R.string.revoke_help else R.string.remove_help)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    if (baby) editParent(phone.id,null) else forgetBaby()
+                }) { Text(stringResource(R.string.confirm),color = Tone.CRITICAL.color()) }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } }
+        )
     }
 }
 

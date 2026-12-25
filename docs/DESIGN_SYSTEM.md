@@ -18,7 +18,7 @@ The main screen has a power button, current status, raw activity and power infor
 | Appearance | System, Light and Night |
 | Advanced | Audio tuning and diagnostics, including reconnects, battery source, raw levels, capture, network timing and playback |
 
-The baby phone omits parent listening and alert settings. Pairing changes and the local test require a stopped service. Review Setup checks after changing the network, permissions or audio settings. Human checks record what the operator actually heard.
+The baby phone omits parent listening and alert settings. Paired phones lists each parent with its name, pairing ID and connection state. Parents can be added, renamed and removed on the baby phone while it is monitoring. Removing the pairing on a parent and the local test require a stopped service. Review Setup checks after changing the network, permissions or audio settings. Human checks record what the operator actually heard.
 
 ## Typography and layout
 

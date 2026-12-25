@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.os.*
 import androidx.lifecycle.*
 import be.localbabymonitor.security.Vault
+import be.localbabymonitor.security.MAX_PARENTS
 import be.localbabymonitor.service.*
 import java.io.File
 import kotlinx.coroutines.*
@@ -59,7 +60,7 @@ internal fun MainActivity.handleUsb() {
                     "Baby identity ready"
                 }
                 Command.pair -> {
-                    check(!setup.linked && !setup.busy && missing.isEmpty() && wifi)
+                    check(state.role == null && setup.phones.size < MAX_PARENTS && !setup.busy && missing.isEmpty() && wifi)
                     setup.role = Role.BABY
                     rememberRole(Role.BABY)
                     setup.run(Role.BABY)

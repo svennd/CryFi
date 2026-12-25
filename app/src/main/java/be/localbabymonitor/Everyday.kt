@@ -102,7 +102,8 @@ fun Everyday(s: Snapshot, role: Role, options: Settings, clock: Long, local: Pow
         Column(Modifier.semantics(mergeDescendants = true) {
             liveRegion = if (fault) LiveRegionMode.Assertive else LiveRegionMode.Polite
         },horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(stringResource(if (!parent && s.phase == Phase.OFF) R.string.off else status.title),
+            Text(if (!parent && s.phase == Phase.OFF) stringResource(R.string.off)
+                else androidx.compose.ui.platform.LocalContext.current.statusTitle(s,status),
                 style = MaterialTheme.typography.headlineLarge,color = status.tone.color(),textAlign = TextAlign.Center)
             val detail = if (!paired && s.phase == Phase.OFF) R.string.start_pair else status.detail
             Text(stringResource(detail),textAlign = TextAlign.Center,color = MaterialTheme.colorScheme.onSurfaceVariant)

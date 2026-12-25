@@ -107,7 +107,7 @@
     <string name="back">Back</string>
     <string name="checks">Setup checks</string>
     <string name="check_intro">Check these again whenever the network, devices or sound settings change.</string>
-    <string name="pairing">Paired device</string>
+    <string name="pairing">Paired phones</string>
     <string name="diagnostics">Diagnostics</string>
     <string name="instructions_wifi">Both phones must use the same local Wi-Fi network. Guest networks may block connections.</string>
     <string name="wifi">Wi-Fi connected</string>
@@ -156,7 +156,7 @@
     <string name="off_help">Tap to start</string>
     <string name="unpaired_help">Pair the two phones before starting.</string>
     <string name="starting_help">Waiting for live sound</string>
-    <string name="waiting_help">The microphone starts when the paired parent connects.</string>
+    <string name="waiting_help">The microphone starts when a paired parent connects.</string>
     <string name="connected_title">Parent connected</string>
     <string name="connected_help">Sending sound</string>
     <string name="lost_title">Connection lost</string>
@@ -170,7 +170,7 @@
     <string name="output_help">Check media volume, calls and connected audio devices.</string>
     <string name="alarm_active">Monitoring interrupted</string>
     <string name="stop_title">Stop monitoring?</string>
-    <string name="stop_baby">The microphone will stop and the parent phone may sound a warning.</string>
+    <string name="stop_baby">The microphone will stop and connected parents may sound a warning.</string>
     <string name="stop_parent">Live sound and connection warnings will stop on this phone.</string>
     <string name="mode_open">Continuous</string>
     <string name="mode_note">Hear all incoming sound without filtering or added delay.</string>
@@ -185,7 +185,7 @@
     <string name="manual_hint">Use IP|port from Diagnostics on the baby phone. Leave blank for discovery.</string>
     <string name="manual_error">Enter a numeric IP and port separated by |.</string>
     <string name="paired_help">The phones are paired. Start the baby phone first.</string>
-    <string name="remove_help">Both phones will need a new pairing before they can connect again.</string>
+    <string name="remove_help">This phone will forget the baby phone. Remove this parent on the baby phone too to revoke its access.</string>
     <string name="remove_locked">Stop monitoring before changing the pairing.</string>
     <string name="paired_short">Paired</string>
     <string name="usb_help">USB setup</string>
@@ -288,4 +288,18 @@
     <string name="critical_help">Failure alarms repeat every eight seconds. Critical battery alerts play once per threshold crossing.</string>
     <string name="sound_unavailable">Android could not open this notification setting.</string>
     <string name="playback_failure">Playback failure</string>
+    <string name="wait_baby">Waiting for the baby phone</string>
+    <string name="parent_limit">Parent limit reached (%1$d). Remove a phone before adding another.</string>
+    <string name="add_parent">Add parent phone</string>
+    <string name="none_paired">No phones paired yet.</string>
+    <string name="match_parent">Match the pairing ID on each parent phone, then give it a name here. Each new parent needs a fresh code.</string>
+    <string name="match_baby">Use this pairing ID to identify your phone on the baby phone.</string>
+    <string name="pair_id">Pairing ID · %1$s</string>
+    <string name="listening_now">Connected</string>
+    <string name="disconnected">Not connected</string>
+    <string name="phone_name">Parent phone name</string>
+    <string name="rename_phone">Rename phone</string>
+    <string name="remove_phone">Remove %1$s (%2$s)?</string>
+    <string name="revoke_help">This phone will disconnect immediately and may sound a loss alarm. It will need a new code to reconnect. Other phones will stay connected.</string>
+    <string name="parents_connected">Parents connected · %1$d</string>
 </resources>

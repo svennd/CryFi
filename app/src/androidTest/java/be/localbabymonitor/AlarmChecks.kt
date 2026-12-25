@@ -24,7 +24,7 @@ fun lockedAlarmChecks(context: Context, skipHeartbeat: Boolean): String = runBlo
         val state = MutableStateFlow(Snapshot(Role.PARENT,Phase.STARTING))
         val start = elapsedRealtime()
         val h = Health(start)
-        h.begin(1)
+        h.begin(1,start)
         val gate = Gate()
         val settings = Settings(mode = Mode.VOX)
         val worker = launch { context.watchdog(h,manager,state) }

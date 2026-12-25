@@ -18,7 +18,7 @@ class PresentationTest {
         val baby = Snapshot(role = Role.BABY,phase = Phase.CONNECTED)
         assertEquals(Tone.QUIET,baby.status().tone)
         assertEquals(Tone.HEALTHY,baby.copy(lastAudio = 100).status().tone)
-        assertEquals(Tone.CAUTION,baby.copy(phase = Phase.WAITING).status().tone)
+        assertEquals(Tone.QUIET,baby.copy(phase = Phase.WAITING).status().tone)
     }
 
     @Test fun recoveryAndFaultsHaveDistinctText() {

@@ -32,6 +32,7 @@ data class Beat(val session: Long, val number: Long, val sequence: Long, val age
 enum class Phase { OFF, STARTING, WAITING, CONNECTED, BUFFERING, LIVE, NETWORK, HEARTBEAT, AUDIO, MIC, OUTPUT, ERROR }
 
 class Health(start: Long) {
+    private var armed = false
     private var since = start
     private var healthySince: Long? = null
     private var session: Long? = null
@@ -50,7 +51,17 @@ class Health(start: Long) {
     @Volatile var alarm = false; private set
     @Volatile var snoozeUntil = 0L; private set
 
-    @Synchronized fun begin(id: Long) {
+    // Only the first authenticated OK starts the deadlines. Reconnects cannot
+    // disarm the watchdog or postpone an existing loss alarm.
+    @Synchronized fun begin(id: Long, now: Long) {
+        if (!armed) {
+            armed = true
+            since = now
+            heartbeat = now
+            audio = now
+            output = now
+            captureTime = now
+        }
         session = id
         beat = -1; sequence = -1; capture = -1; mic = 0
         received = false; played = false; healthySince = null
@@ -60,7 +71,7 @@ class Health(start: Long) {
         session = null
         healthySince = null
         fault = reason
-        if (reason == Phase.OUTPUT || reason == Phase.MIC) alarm = true
+        if (armed && (reason == Phase.OUTPUT || reason == Phase.MIC)) alarm = true
     }
     @Synchronized fun status(b: Beat, now: Long) {
         require(b.session == session && b.number > beat && b.sequence >= capture)
@@ -87,6 +98,7 @@ class Health(start: Long) {
             now - minOf(heartbeat, audio, output, captureTime) >= 2500)
 
     @Synchronized fun tick(now: Long): Phase {
+        if (!armed) return Phase.STARTING
         val state = when {
             session == null -> fault
             mic == 2 -> Phase.MIC

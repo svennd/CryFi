@@ -12,6 +12,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.net.ssl.KeyManagerFactory
 
 class Vault(context: Context) {
+    private companion object { val fileLock = Any() }
     private val directory = context.noBackupFilesDir
     private val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     private fun key(): Key = store.getKey("storage", null) ?: KeyGenerator.getInstance("AES", "AndroidKeyStore").run {
@@ -35,19 +36,19 @@ class Vault(context: Context) {
         init(store, null)
     }.keyManagers)
 
-    fun read(name: String): ByteArray? {
+    fun read(name: String): ByteArray? = synchronized(fileLock) {
         val file = AtomicFile(File(directory, name))
-        if (!file.baseFile.exists()) return null
+        if (!file.baseFile.exists()) return@synchronized null
         val bytes = file.readFully()
-        return Cipher.getInstance("AES/GCM/NoPadding").run {
+        Cipher.getInstance("AES/GCM/NoPadding").run {
             init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOf(12)))
             updateAAD(name.toByteArray())
             doFinal(bytes, 12, bytes.size - 12)
         }
     }
-    fun save(name: String, bytes: ByteArray?) {
+    fun save(name: String, bytes: ByteArray?) = synchronized(fileLock) {
         val file = AtomicFile(File(directory, name))
-        if (bytes == null) { file.delete(); check(!file.baseFile.exists()); return }
+        if (bytes == null) { file.delete(); check(!file.baseFile.exists()); return@synchronized }
         val payload = Cipher.getInstance("AES/GCM/NoPadding").run {
             init(Cipher.ENCRYPT_MODE, key())
             updateAAD(name.toByteArray())

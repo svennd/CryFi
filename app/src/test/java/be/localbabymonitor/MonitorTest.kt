@@ -50,7 +50,7 @@ class MonitorTest {
         val b = beat(1)
         assertEquals(b, Beat.parse(b.bytes()))
         val h = Health(0)
-        h.begin(42); h.status(b, 5)
+        h.begin(42,0); h.status(b, 5)
         reject { h.status(b, 6) }
         reject { h.status(beat(2).copy(session = 7), 7) }
         assertEquals(5L, h.heartbeat)
@@ -59,7 +59,7 @@ class MonitorTest {
     @Test fun independentDeadlinesAndRecovery() {
         for (missing in listOf(Phase.AUDIO, Phase.HEARTBEAT, Phase.OUTPUT)) {
             val h = Health(0)
-            h.begin(42); h.good(10)
+            h.begin(42,0); h.good(10)
             assertEquals(Phase.LIVE, h.tick(10))
             for (t in listOf(2010L, 5010L)) {
                 if (missing != Phase.AUDIO) h.raw(t,t)
@@ -78,7 +78,7 @@ class MonitorTest {
 
     @Test fun reconnectNeverResetsDeadline() {
         val h = Health(0)
-        repeat(10) { h.begin(it.toLong()); h.disconnect(Phase.NETWORK); h.tick(it*600L) }
+        repeat(10) { h.begin(it.toLong(),it*600L); h.disconnect(Phase.NETWORK); h.tick(it*600L) }
         assertTrue(h.alarm)
         assertEquals(listOf(0L,1000,2000,4000,8000,10000), (0..5).map { retryDelay(it,0) })
     }
@@ -130,7 +130,7 @@ class MonitorTest {
 
     @Test fun stalledCaptureCannotHideBehindNewStatusMessages() {
         val h = Health(0)
-        h.begin(42)
+        h.begin(42,0)
         h.good(10)
         h.tick(10)
         for (now in listOf(2020L, 3100L, 5010L)) {
@@ -145,7 +145,7 @@ class MonitorTest {
 
     @Test fun micFailureAlarmsImmediatelyAndSnoozeExpires() {
         val h = Health(0)
-        h.begin(42)
+        h.begin(42,0)
         h.status(beat(1).copy(capture = 2), 1)
         assertEquals(Phase.MIC,h.tick(1))
         assertTrue(h.alarm)

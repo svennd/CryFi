@@ -14,13 +14,10 @@ import kotlinx.coroutines.channels.*
 import kotlinx.coroutines.flow.*
 import java.net.*
 import java.nio.ByteBuffer
-import java.security.MessageDigest
-import java.util.concurrent.atomic.AtomicReference
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.Semaphore
 
-private fun longBytes(t: Long) = ByteBuffer.allocate(8).putLong(t).array()
-private fun ByteArray.number() = ByteBuffer.wrap(this).long
+internal fun longBytes(t: Long) = ByteBuffer.allocate(8).putLong(t).array()
+internal fun ByteArray.number() = ByteBuffer.wrap(this).long
 
 class Stream(private val context: Context, private val notify: (Warning?) -> Unit) {
     private val vault = Vault(context)
@@ -32,7 +29,12 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
     private var lastEndpoint: Endpoint? = null
 
     suspend fun serve() = coroutineScope {
-        val auth = requireNotNull(vault.read(BABY))
+        val hub = MicrophoneHub(this, { consume -> pipeline.capture(audio::microphone,consume = consume) }) { phase, frame, drops ->
+            if (isActive) state.update {
+                it.copy(phase = phase, lastAudio = frame?.captureNs?.div(1000000) ?: 0L,
+                    rms = frame?.let { sample -> levels(sample.pcm).rms } ?: -96.0, drops = drops)
+            }
+        }
         val id = encode(vault.publicId())
         val tls = vault.server()
         val lan = Lan(context)
@@ -40,89 +42,31 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
             val display = "${lan.local.hostAddress}|${listener.localPort}"
             state.update { it.copy(phase = Phase.WAITING, endpoint = display) }
             lan.advertise(id, listener.localPort).use {
-                val slots = Semaphore(3)
-                val streaming = AtomicBoolean()
+                val slots = Semaphore(MAX_PARENTS + 3)
                 while (isActive && lan.current()) {
                     val socket = try { listener.accept() } catch (_: SocketTimeoutException) { continue }
-                    if (streaming.get() || !slots.tryAcquire()) { socket.close(); continue }
+                    if (!slots.tryAcquire()) { socket.close(); continue }
                     launch(Dispatchers.IO) {
-                        var owner = false
+                        var parent: String? = null
                         try {
                             guarded(socket, lan) { extend ->
                                 lan.address(socket.inetAddress.hostAddress!!)
                                 val wire = secure(socket, tls, false)
                                 wire.hello()
                                 val credentials = wire.receive(Kind.AUTH).second
-                                require(MessageDigest.isEqual(auth, digest(credentials)))
-                                check(streaming.compareAndSet(false, true))
-                                owner = true
+                                parent = parentAccess.join(credentials,socket) { vault.read(BABY) }
                                 val session = randomBytes(8)
                                 wire.send(Kind.OK, session)
-                                state.update { it.copy(phase = Phase.CONNECTED, lastAudio = 0) }
-                                transmit(wire, session.number(), extend)
+                                val frames = hub.subscribe()
+                                try { transmit(wire,session.number(),extend,frames,socket) }
+                                finally { hub.unsubscribe(frames) }
                             }
                         } catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { if (!owner) delay(500) }
-                        finally {
-                            if (owner) {
-                                if (isActive) state.update {
-                                    it.copy(phase = if (it.phase == Phase.MIC) Phase.MIC else Phase.WAITING)
-                                }
-                                streaming.set(false)
-                            }
-                        }
+                        catch (_: Exception) { if (parent == null) delay(500) }
+                        finally { parent?.let { parentAccess.leave(it,socket) } }
                     }.invokeOnCompletion { socket.close(); slots.release() }
                 }
             }
-        }
-    }
-
-    private data class Capture(val seq: Long = -1, val time: Long = 0, val level: Levels = Levels(-96.0,-96.0),
-                               val drops: Long = 0, val health: Int = 0)
-
-    private suspend fun transmit(wire: Wire, id: Long, extend: () -> Unit) = coroutineScope {
-        val progress = AtomicReference(Capture())
-        val changes = Channel<Unit>(Channel.CONFLATED)
-        launch { Monitor.localPower.collect { changes.trySend(Unit) } }
-        launch {
-            var n = 0L
-            while (isActive) {
-                val c = progress.get()
-                val now = elapsedRealtime()
-                val beat = Beat(id, n++, c.seq, if (c.seq < 0) 0 else now - c.time, c.drops,
-                    Monitor.localPower.value, c.health, (c.level.rms * 100).toInt(), (c.level.peak * 100).toInt())
-                wire.send(Kind.STATUS, beat.bytes())
-                wire.send(Kind.PING, longBytes(now))
-                withTimeoutOrNull(1000) { changes.receive() }
-            }
-        }
-        launch {
-            while (isActive) {
-                val (kind, body) = wire.receive(Kind.PING, Kind.PONG, Kind.STOP, Kind.ERROR)
-                when (kind) {
-                    Kind.PING -> wire.send(Kind.PONG, body)
-                    Kind.PONG -> { require(elapsedRealtime() - body.number() in 0..2500); extend() }
-                    else -> error("Stopped")
-                }
-            }
-        }
-        try {
-            pipeline.capture(audio::microphone) { frame ->
-                val old = progress.get()
-                val c = Capture(frame.sequence, frame.captureNs / 1000000, levels(frame.pcm),
-                    old.drops + frame.sequence - old.seq - 1, 1)
-                progress.set(c)
-                if (old.seq < 0) changes.trySend(Unit)
-                if (frame.sequence % 5 == 0L)
-                    state.update { it.copy(rms = c.level.rms, drops = c.drops, lastAudio = c.time) }
-                wire.write(AudioCodec.encode(frame))
-            }
-        } catch (e: Exception) {
-            if (e is AudioFailure || e is SecurityException || e.cause is AudioFailure) {
-                state.update { it.copy(phase = Phase.MIC) }
-                runCatching { wire.send(Kind.ERROR, byteArrayOf(1)) }
-            }
-            throw e
         }
     }
 
@@ -145,7 +89,7 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                 vault.save("pending", null)
             }
             lastEndpoint = address
-            health.begin(session)
+            health.begin(session,elapsedRealtime())
             coroutineScope {
                 val started = elapsedRealtime()
                 launch {

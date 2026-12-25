@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -137,11 +138,16 @@ fun Symbol(glyph: Glyph, color: Color = MaterialTheme.colorScheme.primary, size:
 
 enum class Tone { QUIET, HEALTHY, CAUTION, CRITICAL }
 data class Status(val title: Int, val detail: Int, val tone: Tone)
+fun android.content.Context.statusTitle(s: Snapshot,status: Status): String =
+    if (status.title == R.string.connected_title && s.parents > 1) getString(R.string.parents_connected,s.parents)
+    else getString(status.title)
+
 fun Snapshot.status(mode: be.localbabymonitor.audio.Mode = be.localbabymonitor.audio.Mode.CONTINUOUS): Status {
     val base = when (phase) {
         Phase.OFF -> Status(R.string.inactive,R.string.off_help,Tone.QUIET)
-        Phase.STARTING -> Status(R.string.starting,R.string.starting_help,Tone.QUIET)
-        Phase.WAITING -> Status(R.string.waiting,R.string.waiting_help,Tone.CAUTION)
+        Phase.STARTING -> Status(R.string.starting,
+            if (role == Role.PARENT) R.string.wait_baby else R.string.starting_help,Tone.QUIET)
+        Phase.WAITING -> Status(R.string.waiting,R.string.waiting_help,Tone.QUIET)
         Phase.CONNECTED -> if (lastAudio == 0L) Status(R.string.connected_title,R.string.starting_help,Tone.QUIET)
             else Status(R.string.connected_title,R.string.connected_help,Tone.HEALTHY)
         Phase.LIVE -> Status(R.string.live, when {
@@ -158,8 +164,6 @@ fun Snapshot.status(mode: be.localbabymonitor.audio.Mode = be.localbabymonitor.a
         Phase.ERROR -> Status(R.string.inactive,R.string.failed,Tone.CRITICAL)
     }
     return when {
-        !alarm && role == Role.PARENT && phase == Phase.NETWORK && lastAudio == 0L && reconnects == 0 ->
-            Status(R.string.starting,R.string.starting_help,Tone.QUIET)
         !alarm && role == Role.PARENT && phase in listOf(Phase.NETWORK,Phase.HEARTBEAT,Phase.AUDIO) ->
             Status(R.string.unstable,R.string.recover,Tone.CAUTION)
         !alarm -> base
@@ -191,7 +195,7 @@ fun MonitorStatusBanner(s: Snapshot, paired: Boolean = true) {
                 else -> Icons.Default.Warning
             }
             Icon(icon,null,Modifier.size(32.dp),tint = color)
-            Text(stringResource(status.title),style = type.headlineLarge,color = color)
+            Text(LocalContext.current.statusTitle(s,status),style = type.headlineLarge,color = color)
         }
         Text(stringResource(if (s.phase == Phase.OFF && !paired) R.string.unpaired_help else status.detail))
     }

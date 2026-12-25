@@ -29,13 +29,14 @@ fun secure(socket: Socket, ctx: SSLContext, client: Boolean): Wire {
 
 suspend fun enroll(context: Context, show: (Ticket, Long, Enrollment) -> Unit) {
     val vault = Vault(context)
-    check(vault.read(BABY) == null)
+    check(vault.phones().size < MAX_PARENTS)
     val pin = vault.identity()
     val tls = vault.server()
     val lan = Lan(context)
     lan.listen().use { listener ->
         val expiry = elapsedRealtime() + 300000
         val invite = Enrollment(expiry)
+        var accepted = false
         try {
             show(Ticket(lan.local.hostAddress!!, listener.localPort, pin, invite.issue(), vault.publicId()), expiry, invite)
             while (elapsedRealtime() < expiry) {
@@ -47,13 +48,13 @@ suspend fun enroll(context: Context, show: (Ticket, Long, Enrollment) -> Unit) {
                         lan.address(socket.inetAddress.hostAddress!!)
                         val wire = secure(socket, tls, false)
                         wire.hello()
-                        invite.accept(elapsedRealtime(), wire.receive(Kind.PAIR).second) { vault.save(BABY, it) }
+                        invite.accept(elapsedRealtime(), wire.receive(Kind.PAIR).second) { vault.addParent(it); accepted = true }
                         wire.send(Kind.OK, randomBytes(8))
                     }
                     return
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) {
-                    if (vault.read(BABY) != null) return
+                    if (accepted) return
                     delay(350)
                 }
             }

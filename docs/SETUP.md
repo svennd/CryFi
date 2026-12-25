@@ -29,10 +29,20 @@ Replace SERIAL with the identifier of an authorized device marked `device`. Choo
 
 1. Install the same version of CryFi on both phones. Allow notifications and, if requested, local network access. Allow microphone access on the baby phone. Use a trusted Wi-Fi network without client isolation. An internet uplink is unnecessary.
 2. On the baby phone tap **Open pairing for five minutes**. Keep the private, single-use QR code visible.
-3. On an unpaired parent phone tap **Scan QR code**, grant camera access when asked and center the entire baby code in the frame. Pairing starts automatically. The scanner closes on success, cancellation, leaving the app or a 60-second timeout. If the camera is unavailable, enter the full private string and tap **Pair with baby**. Avoid cloud clipboards and messaging services. Already paired devices skip scanning. If the acknowledgement was lost, retry authentication with Start. If that fails, remove the pairing on both devices and repeat. Changing addresses does not change the pinned identity.
-4. Start monitoring on the baby phone, then on the parent. Verify live sound, current battery status, output route and **Test alarm**. If discovery fails, stop the parent and open **Settings → Device → Paired device → Manual connection** and enter the IP and port from **Settings → Advanced → Diagnostics** on the baby phone, separated by a vertical bar. Clear this override to return to discovery. The port can change after restarting the baby service.
-5. The baby waits for an authenticated parent before opening the microphone. Both services have a notification with Stop. Stop the parent first to avoid a loss alarm. Stop both before removing credentials. After force-stop or reboot, reopen the app and start explicitly.
+3. On an unpaired parent phone tap **Scan QR code**, grant camera access when asked and center the entire baby code in the frame. Pairing starts automatically. The scanner closes on success, cancellation, leaving the app or a 60-second timeout. If the camera is unavailable, enter the full private string and tap **Pair with baby**. Avoid cloud clipboards and messaging services. Already paired devices skip scanning. If the acknowledgement was lost, retry authentication with Start. If that fails, remove the pairing on both phones and repeat. Changing addresses does not change the pinned identity.
+4. Start monitoring on the baby phone, then on the parent. Verify live sound, current battery status, output route and **Test alarm**. If discovery fails, stop the parent and open **Settings → Device → Paired phones → Manual connection** and enter the IP and port from **Settings → Advanced → Diagnostics** on the baby phone, separated by a vertical bar. Clear this override to return to discovery. The port can change after restarting the baby service.
+5. The baby waits for an authenticated parent before opening the microphone. Both services have a notification with Stop. Stop the parent first to avoid a loss alarm. After force-stop or reboot, reopen the app and start explicitly.
 6. Verify Wi-Fi interruption and recovery with both screens locked. Check DND, notification channel sounds, Bluetooth, media and alarm volume and manufacturer battery restrictions. Acknowledgement pauses failure alerts for 30 seconds. A missing or stalled stream should warn within five seconds under normal scheduling. This target needs physical measurement.
+
+### Several parent phones
+
+One baby phone accepts up to four paired parents, and all of them can listen at once. On the baby phone open **Settings → Device → Paired phones** and tap **Add parent phone**. Each parent needs a fresh code. The list shows a pairing ID and connection state for each phone. Match the ID with the one on the parent's own **Paired phones** screen, then use **Rename phone** to tell them apart.
+
+**Remove pairing** on the baby phone revokes that parent immediately, even during monitoring. If it was listening, it may sound a loss alarm. Other parents stay connected. Removing the pairing on a parent only makes that phone forget the baby, so remove it on the baby phone too. The parent must stop monitoring first.
+
+### Before the first connection
+
+After Start, the parent shows **Waiting for the baby phone** without connection warnings until it first authenticates. It keeps waiting silently if the baby phone is off, unreachable or no longer accepts this pairing. Always wait for **Monitoring** before relying on it. After the first connection, the loss alarm remains active through reconnects until you stop monitoring.
 
 ### Setup and appearance
 

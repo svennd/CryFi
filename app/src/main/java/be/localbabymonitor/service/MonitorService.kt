@@ -7,6 +7,7 @@ import android.os.*
 import android.os.SystemClock.elapsedRealtime
 import be.localbabymonitor.*
 import be.localbabymonitor.audio.AudioFailure
+import be.localbabymonitor.security.parentAccess
 import be.localbabymonitor.audio.Fault
 import be.localbabymonitor.monitoring.*
 import be.localbabymonitor.monitoring.Warning
@@ -101,14 +102,18 @@ class MonitorService : Service() {
         worker.launch {
             combine(state, Monitor.settings) { snapshot, settings ->
                 val status = snapshot.status(settings.mode)
-                getString(R.string.status_line,getString(status.title),getString(status.detail))
+                getString(R.string.status_line,statusTitle(snapshot,status),getString(status.detail))
             }.distinctUntilChanged().collect {
                 if (isActive) manager.notify(1, ongoing(it))
             }
         }
+        if (role == Role.BABY) worker.launch {
+            parentAccess.connected.collect { parents -> state.update { it.copy(parents = parents.size) } }
+        }
         if (role == Role.PARENT) {
             worker.launch { watchdog(health,manager,state) }
             worker.launch {
+                state.first { it.role == Role.PARENT && it.phase != Phase.STARTING }
                 val watch = PowerWatch()
                 Monitor.localPower.collect { power ->
                     for (warning in watch.update(power, elapsedRealtime())) when (warning) {

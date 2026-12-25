@@ -222,7 +222,7 @@ fun Diagnostics(activity: MainActivity,s: Snapshot,role: Role?) {
         if (role == Role.PARENT) {
             PowerStatusRow(s.power,s.phase != Phase.LIVE || clock-s.lastPower >= 2000,age(s.lastPower,clock))
             if (options.mode == be.localbabymonitor.audio.Mode.VOX) Note(stringResource(R.string.gate_delay,options.delayMs))
-            if (s.phase !in listOf(Phase.LIVE,Phase.BUFFERING,Phase.STARTING))
+            if (s.phase !in listOf(Phase.LIVE,Phase.BUFFERING))
                 Secondary(R.string.retry) { Monitor.retry = true }
         }
         if (s.lastAudio > 0 && clock-s.lastAudio < 2000)

@@ -1,5 +1,17 @@
 # Validation log and acceptance plan
 
+## Multiple parents, removal and quiet startup
+
+All 58 JVM tests passed. They cover quiet startup, an armed loss alarm across reconnects, migration of a single-parent record, renaming, the four-parent limit, duplicate sessions, a slow listener, capture failure and two simultaneous parents over loopback TLS with one removed mid-stream. Offline debug, instrumentation, provisioning and release builds, APK isolation checks and lint passed.
+
+Nothing in this section has run on a phone yet. The new preview states have not been rendered. Check these with the baby phone and two parents:
+
+1. Upgrade an already paired baby phone and confirm that its existing parent still connects.
+2. Start a parent with the baby phone off. Confirm it waits without alarms, then connects when the baby starts.
+3. Add a second parent while the first is listening. Confirm that both hear audio, and that turning off Wi-Fi on one leaves the other uninterrupted.
+4. Remove one parent while both listen. Confirm that it disconnects, cannot reconnect and that the other continues.
+5. After connecting, stop the baby phone and confirm that both parents still alarm.
+
 ## Per-event alert sounds
 
 All 52 JVM tests passed. Channel routing, recovery, independent switches and stable channel IDs are covered. Offline debug, instrumentation, provisioning and release builds passed, as did APK isolation checks. Lint reported zero errors. On the idle Pixel 10a, the silent instrumentation run verified registration and names of all nine alert channels, repeated initialization without resetting sound or vibration, notification category and channel selection, preference persistence and 120 layout renders. The temporary test package was removed.

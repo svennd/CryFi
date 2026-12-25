@@ -112,7 +112,10 @@ private fun MonitorApp(activity: MainActivity, theme: Appearance) {
         paired = withContext(Dispatchers.IO) {
             runCatching {
                 val vault = Vault(activity)
-                Role.entries.filter { vault.read(if (it == Role.BABY) BABY else PARENT) != null }.toSet()
+                buildSet {
+                    if (vault.phones().isNotEmpty()) add(Role.BABY)
+                    if (vault.read(PARENT) != null) add(Role.PARENT)
+                }
             }.getOrDefault(emptySet())
         }
         val saved = context.rememberedRole(paired)
@@ -152,6 +155,7 @@ private fun MonitorApp(activity: MainActivity, theme: Appearance) {
     LaunchedEffect(role, active, page, controller.busy) { scroll.scrollTo(0) }
     LaunchedEffect(snapshot.status().tone) {
         if (active && snapshot.status().tone == Tone.CRITICAL) {
+            if (page == Page.PAIR && controller.ticket != null) controller.cancel()
             activity.window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             page = Page.MAIN
             scroll.scrollTo(0)
@@ -209,8 +213,7 @@ private fun MonitorApp(activity: MainActivity, theme: Appearance) {
                         AlertControls(activity,snapshot,go)
                         Listening(snapshot,page)
                     }
-                    Page.PAIR -> if (active) Text(stringResource(R.string.remove_locked))
-                        else if (role != null) PairPanel(role,activity,go) { go(Page.LOCAL) }
+                    Page.PAIR -> if (role != null) PairPanel(role,activity,go) { go(Page.LOCAL) }
                 }
             }
         }

@@ -11,15 +11,17 @@ import be.localbabymonitor.audio.Mode
 import be.localbabymonitor.audio.Settings
 import be.localbabymonitor.monitoring.*
 import be.localbabymonitor.service.Snapshot
+import be.localbabymonitor.security.Phone
 
-enum class Sample { LIVE, OFF, CONNECTING, CLOSED, OPEN, LOST, MIC, OUTPUT, LOW, WAITING, CONNECTED, BABY_OFF, DEGRADED, SETTINGS, HOME }
+enum class Sample { LIVE, OFF, CONNECTING, CLOSED, OPEN, LOST, MIC, OUTPUT, LOW, WAITING, CONNECTED, BABY_OFF, DEGRADED, SETTINGS, HOME, PAIRED, MULTIPLE, SEARCHING }
 
 @Composable
 fun SampleScreen(sample: Sample, night: Boolean) {
     val phase = when (sample) {
         Sample.OFF, Sample.BABY_OFF -> Phase.OFF
         Sample.WAITING -> Phase.WAITING
-        Sample.CONNECTED -> Phase.CONNECTED
+        Sample.CONNECTED, Sample.MULTIPLE -> Phase.CONNECTED
+        Sample.SEARCHING -> Phase.STARTING
         Sample.CONNECTING -> Phase.BUFFERING
         Sample.DEGRADED -> Phase.HEARTBEAT
         Sample.LOST -> Phase.NETWORK
@@ -27,14 +29,15 @@ fun SampleScreen(sample: Sample, night: Boolean) {
         Sample.OUTPUT -> Phase.OUTPUT
         else -> Phase.LIVE
     }
-    val role = if (sample in listOf(Sample.WAITING,Sample.CONNECTED,Sample.BABY_OFF)) Role.BABY else Role.PARENT
+    val role = if (sample in listOf(Sample.WAITING,Sample.CONNECTED,Sample.MULTIPLE,Sample.BABY_OFF)) Role.BABY else Role.PARENT
     val snap = Snapshot(role = role.takeUnless { phase == Phase.OFF },phase = phase,
+        parents = if (sample == Sample.MULTIPLE) 2 else 0,
         alarm = sample in listOf(Sample.LOST,Sample.MIC,Sample.OUTPUT),
         lastAudio = if (phase in listOf(Phase.LIVE,Phase.CONNECTED)) 9900 else 3000,
         rms = if (sample == Sample.CLOSED) -67.0 else -35.3,
         power = when (sample) {
             Sample.LOW -> Power(9,1,3)
-            Sample.CONNECTING -> Power()
+            Sample.CONNECTING, Sample.SEARCHING -> Power()
             else -> Power(82,3,1)
         },
         lastPower = if (phase == Phase.LIVE) 9900 else 3000,
@@ -50,10 +53,19 @@ fun SampleScreen(sample: Sample, night: Boolean) {
         }
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val child = sample == Sample.SETTINGS
-                AppHeader(if (child) R.string.prefs else R.string.monitor_title,
+                val child = sample == Sample.SETTINGS || sample == Sample.PAIRED
+                AppHeader(when (sample) {
+                    Sample.SETTINGS -> R.string.prefs
+                    Sample.PAIRED -> R.string.pairing
+                    else -> R.string.monitor_title
+                },
                     if (child) ({}) else null, if (child || sample == Sample.HOME) null else ({}))
                 when (sample) {
+                    Sample.PAIRED -> {
+                        PairedPhones(listOf(Phone("Y7jz4nHu","Kitchen"),Phone("yU84q21b","Alex")),
+                            setOf("Y7jz4nHu"),true,true,false,{ _,_ -> },{})
+                        Action(R.string.add_parent) {}
+                    }
                     Sample.HOME -> Home(emptySet()) {}
                     Sample.SETTINGS -> SettingsPage(role, Appearance.SYSTEM) {}
                     else -> Everyday(snap,role,options,10000,Power(62,3,1),true,{},{}) {
@@ -84,3 +96,6 @@ annotation class PhonePreview
 @PhonePreview @Composable private fun DegradedPreview() = SampleScreen(Sample.DEGRADED,false)
 @PhonePreview @Composable private fun SettingsPreview() = SampleScreen(Sample.SETTINGS,true)
 @PhonePreview @Composable private fun HomePreview() = SampleScreen(Sample.HOME,false)
+@PhonePreview @Composable private fun PairedPreview() = SampleScreen(Sample.PAIRED,false)
+@PhonePreview @Composable private fun MultiplePreview() = SampleScreen(Sample.MULTIPLE,true)
+@PhonePreview @Composable private fun SearchingPreview() = SampleScreen(Sample.SEARCHING,false)

@@ -23,6 +23,8 @@ class PairController(private val owner: MainActivity) {
     var busy by mutableStateOf(false)
     var linked by mutableStateOf(false)
     var pending by mutableStateOf(false)
+    var phones by mutableStateOf(emptyList<Phone>())
+        private set
     var message by mutableIntStateOf(0)
     private var task: Job? = null
     @Volatile private var invite: Enrollment? = null
@@ -31,10 +33,17 @@ class PairController(private val owner: MainActivity) {
         val baby = choice == Role.BABY
         val status = withContext(Dispatchers.IO) {
             val vault = Vault(owner)
-            (vault.read(if (baby) BABY else PARENT) != null) to (!baby && vault.read("pending") != null)
+            if (baby) vault.phones() to false
+            else {
+                val paired = vault.read(PARENT)
+                val peer = (paired ?: vault.read("pending"))?.let(Peer::unpack)
+                val phone = peer?.let { Phone(pairingId(digest(it.credentials))) }
+                listOfNotNull(phone) to (paired == null && peer != null)
+            }
         }
-        linked = status.first
-        pending = status.second && !linked
+        phones = status.first
+        pending = status.second
+        linked = phones.isNotEmpty() && !pending
     }
 
     fun cancel() {
@@ -45,31 +54,42 @@ class PairController(private val owner: MainActivity) {
         message = 0
     }
 
-    fun run(choice: Role, text: String = "", remove: Boolean = false) {
-        check(!busy && Monitor.state.value.role == null)
+    fun editParent(id: String, name: String?) = perform(Role.BABY) {
+        Vault(owner).editParent(id,name)
+    }
+
+    fun forgetBaby() = perform(Role.PARENT) {
+        val vault = Vault(owner)
+        vault.save("pending", null)
+        vault.save(PARENT, null)
+        Monitor.manual = ""
+    }
+
+    fun run(choice: Role, text: String = "") = perform(choice) {
+        if (choice == Role.BABY) {
+            enroll(owner) { value, until, invitation ->
+                invite = invitation
+                owner.runOnUiThread {
+                    if (isActive) { expiry = until; ticket = value }
+                }
+            }
+        } else pair(owner, Ticket.parse(text))
+    }
+
+    private fun perform(choice: Role, operation: suspend CoroutineScope.() -> Unit) {
+        val active = Monitor.state.value.role
+        if (busy || active != null && !(choice == Role.BABY && active == Role.BABY)) return
         busy = true
         message = 0
         task = owner.lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    if (remove) {
-                        val vault = Vault(owner)
-                        if (choice == Role.BABY) vault.save(BABY, null)
-                        else { vault.save("pending", null); vault.save(PARENT, null); Monitor.manual = "" }
-                    } else if (choice == Role.BABY) {
-                        enroll(owner) { value, until, invitation ->
-                            invite = invitation
-                            owner.runOnUiThread {
-                                if (isActive) { expiry = until; ticket = value }
-                            }
-                        }
-                    } else pair(owner, Ticket.parse(text))
-                }
+                withContext(Dispatchers.IO,operation)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { message = R.string.pair_error }
             finally {
                 if (isActive) {
                     ticket = null
+                    invite = null
                     runCatching { refresh(choice) }.onFailure { message = R.string.failed }
                     busy = false
                 }
