@@ -49,17 +49,31 @@ base64 -w0 "$HOME/.local/share/cryfi-signing/cryfi-release.p12" |
 gh secret set RELEASE_KEYSTORE_PASSWORD --env release --repo svennd/CryFi
 ```
 
-## 3. Publish each stable release
+## 3. Rebuild or publish
 
-Push the workflow to GitHub. Check that the [branch build](https://github.com/svennd/CryFi/actions) passed and review the [physical-device acceptance plan](TEST_PLAN.md). Tag a tested commit only when ready for public distribution. A tag push triggers publication after checks and any configured approval.
+| Goal | GitHub action | Result |
+| --- | --- | --- |
+| Test the latest fix | [Android workflow](https://github.com/svennd/CryFi/actions/workflows/android.yml) → **Run workflow** → **main** → **Run workflow** | A fresh run with a downloadable debug artifact |
+| Retry a transient failure | Open the failed run and choose **Re-run failed jobs** | Another attempt using the same commit and workflow |
+| Publish an update for Obtainium | Push a new stable tag pointing at the tested commit | Build, sign and create a public release after any required approval |
+
+Changing a version number alone cannot trigger a build. A tag names a specific commit. If the workflow was fixed on GitHub, a local checkout can still be behind it. Fetch the latest branch before tagging. Re-running a failed tag build reuses the old workflow. See [manual runs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) and [rerunning jobs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
+
+### Publish a tested commit
+
+Push your changes to GitHub. Wait for the branch build to pass and review the [physical-device acceptance plan](TEST_PLAN.md). Choose an unused version. The commands below use v0.1.2 as an example. Check that the printed commit matches the successful GitHub run before creating a tag.
 
 ```bash
-git push origin main
-# After reviewing the passing build and testing the intended commit
-git tag -a v0.1.0 -m "CryFi 0.1.0"
-git push origin v0.1.0
+git fetch origin main --tags
+git log -1 --oneline origin/main
+git tag --sort=-version:refname | head
+```
+
+```bash
+git tag -a v0.1.2 origin/main -m "CryFi 0.1.2"
+git push origin refs/tags/v0.1.2
 ```
 
 Use strictly increasing `vMAJOR.MINOR.PATCH` tags without leading zeros or suffixes. Major is 0–2099, minor and patch are 0–999. Skip v0.0.0. Android versionCode is major × 1,000,000 + minor × 1,000 + patch. For example, v0.1.0 produces 1000 and v0.1.1 produces 1001. Never move a published tag. Fix mistakes with a higher version. Workflow dispatch tests the build without publishing.
 
-Download both assets into the same folder and run `sha256sum --check CryFi-v0.1.0.apk.sha256`. Compare the signing certificate from `apksigner verify --print-certs CryFi-v0.1.0.apk` against your saved fingerprint. Test the first install and a later update through Obtainium on idle devices. A checksum detects file changes. The signing certificate establishes continuity across updates.
+Download both assets into the same folder and run `sha256sum --check CryFi-v0.1.2.apk.sha256`. Compare the signing certificate from `apksigner verify --print-certs CryFi-v0.1.2.apk` against your saved fingerprint. Test the first install and a later update through Obtainium on idle devices. A checksum detects file changes. The signing certificate establishes continuity across updates.
