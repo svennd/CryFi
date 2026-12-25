@@ -32,8 +32,6 @@
     <string name="no_audio">Baby audio stalled</string>
     <string name="failed">Could not start. Check permissions and try again.</string>
     <string name="channel">Monitoring status</string>
-    <string name="alert_channel">Monitoring failures</string>
-    <string name="events">Power and sound alerts</string>
     <string name="stop_monitor">Stop monitoring</string>
     <string name="parent_battery">Parent battery low</string>
     <string name="alarm_text">Monitoring interrupted · %1$s</string>
@@ -45,7 +43,6 @@
     <string name="start_monitor">Start monitoring</string>
     <string name="permissions">Allow permissions</string>
     <string name="test_alarm">Test alarm</string>
-    <string name="alarm_test">Alarm test · Confirm that you can hear this warning.</string>
     <string name="ack">Silence alarm for 30 seconds</string>
     <string name="snoozed">Alarm repeats in %1$d s</string>
     <string name="retry">Retry now</string>
@@ -118,7 +115,7 @@
     <string name="access">Required permissions</string>
     <string name="verified_pair">Authenticated pairing</string>
     <string name="notifications">Monitoring notifications enabled</string>
-    <string name="sound_channel">Audible warning channel</string>
+    <string name="sound_channel">All critical alert sounds enabled</string>
     <string name="audible">Media and alarm volume above zero</string>
     <string name="interruption">Do Not Disturb off</string>
     <string name="checked">Checked</string>
@@ -247,7 +244,6 @@
     <string name="name">Room or device name</string>
     <string name="apply">Save</string>
     <string name="switch_help">This stops monitoring first. Pairings stay private to each role. Start the new session manually.</string>
-    <string name="alarm_controls">Alarm sound and vibration</string>
     <string name="alarm_help">During a fault, silence the alarm for 30 seconds. It repeats if the fault continues.</string>
     <string name="last_known">Last known</string>
     <string name="charging">Charging</string>
@@ -267,4 +263,29 @@
     <string name="check_permissions">Check required permissions</string>
     <string name="vox_notice">Very quiet sounds may stay muted.</string>
     <string name="quiet_room">Use the usual background noise. Keep voices and other sounds out of the room for 20 seconds. You will hear unfiltered audio.</string>
+    <string name="alert_sounds">Alert sounds</string>
+    <string name="battery_critical">Critical battery (below 10%)</string>
+    <string name="battery_low">Low battery (below 20%)</string>
+    <string name="parent_critical">Parent battery below 10%</string>
+    <string name="restored">Connection restored</string>
+    <string name="critical_alerts">Critical alerts</string>
+    <string name="optional_alerts">Other alerts</string>
+    <string name="alert_guide">Tap an event to choose its sound and vibration in Android. Preview sends a test notification through that channel.</string>
+    <string name="critical_silent">Critical alerts silenced</string>
+    <string name="silent">Silent</string>
+    <string name="channel_blocked">Notifications blocked</string>
+    <string name="vibrate_on">Vibration on</string>
+    <string name="vibrate_off">Vibration off</string>
+    <string name="selected_tone">Selected sound</string>
+    <string name="preview_sound">Preview</string>
+    <string name="stop_preview">Stop preview</string>
+    <string name="preview_message">Test · %1$s</string>
+    <string name="preview_access">Preview %1$s</string>
+    <string name="preview_blocked">Allow notifications in Android to preview this alert.</string>
+    <string name="preview_busy">Previews pause during a monitoring alarm.</string>
+    <string name="notify_event">Enable this alert</string>
+    <string name="restore_help">Plays once after an alarm clears and live audio is stable.</string>
+    <string name="critical_help">Failure alarms repeat every eight seconds. Critical battery alerts play once per threshold crossing.</string>
+    <string name="sound_unavailable">Android could not open this notification setting.</string>
+    <string name="playback_failure">Playback failure</string>
 </resources>

@@ -46,7 +46,15 @@ See the [design guide and example screens](docs/DESIGN_SYSTEM.md).
 
 In **Settings → Listening**, move sensitivity towards Quiet sounds and try speaking softly near the baby phone. Calibrate for 20 seconds to enable automatic background adjustment. The approved room level stays fixed until recalibration. The default VOX buffer adds one second of delay. **Advanced → Audio** contains timing and threshold controls. See [audio processing](docs/AUDIO.md).
 
-Use **Settings → Alerts** to test the alarm, open Android sound and vibration controls, or set sound activity and battery warnings.
+### Alert sounds
+
+On the parent phone open **Settings → Alerts → Alert sounds**. Tap an event to open its Android notification settings. Choose a sound and vibration there, then return and tap **Preview**. Preview sends a test notification even if the optional event switch is off. Android notification settings, volume, routing and Do Not Disturb still apply. **Stop preview** cancels only the test. The general **Test alarm** button uses the connection-loss sound.
+
+Connection loss (including stalled audio and missing heartbeats), microphone failure and playback failure each have a separate channel. These alarms repeat every eight seconds while unresolved unless temporarily silenced. Critical battery has its own one-time warning when either phone falls below 10%. A red warning identifies disabled or silent critical channels. Check audibility with the phone locked.
+
+Low battery, charger removal, drain while plugged in, sound activity and recovery each have an independent switch. Recovery is off by default and plays once after an alarm clears and live audio is stable. A new session starts quietly.
+
+On upgrade, connection loss keeps the original failure channel and low battery keeps the original events channel. New channels inherit the corresponding alarm or event settings, including silent choices. Fresh installs use Android’s default alarm for critical alerts and notification sound for other events. Select distinct tones for the events you want to tell apart.
 
 See [protocol](docs/PROTOCOL.md), [security](docs/SECURITY.md), [USB provisioning](docs/PROVISIONING.md) and [validation](docs/TEST_PLAN.md).
 

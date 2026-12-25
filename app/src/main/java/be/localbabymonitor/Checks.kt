@@ -62,14 +62,10 @@ fun DevicePage(activity: MainActivity,role: Role,room: String,active: Boolean,go
 }
 
 @Composable
-fun AlertControls(activity: MainActivity,s: Snapshot) {
+fun AlertControls(activity: MainActivity,s: Snapshot,go: (Page) -> Unit) {
     Panel {
+        MenuRow(R.string.alert_sounds,Icons.Default.Notifications) { go(Page.SOUNDS) }
         AlarmTest(activity)
-        Secondary(R.string.alarm_controls) {
-            activity.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE,activity.packageName)
-                .putExtra(Settings.EXTRA_CHANNEL_ID,ALERTS))
-        }
         Note(stringResource(R.string.alarm_help))
         if (s.alarm) {
             if (s.snoozed > 0) Text(stringResource(R.string.snoozed,(s.snoozed+999)/1000))
@@ -86,7 +82,11 @@ fun AccessWarning(activity: MainActivity,role: Role,go: (Page) -> Unit) {
         onPauseOrDispose { }
     }
     if (!check.permissions) Secondary(R.string.check_permissions) { go(Page.CHECKS) }
-    else if (!check.notifications || role == Role.PARENT && (!check.channel || !check.dnd || !check.volume))
+    else if (role == Role.PARENT && !check.channel) {
+        Text(stringResource(R.string.critical_silent),color = Tone.CRITICAL.color())
+        Secondary(R.string.alert_sounds) { go(Page.SOUNDS) }
+    }
+    else if (!check.notifications || role == Role.PARENT && (!check.dnd || !check.volume))
         Secondary(R.string.alarm_issue) { go(Page.CHECKS) }
 }
 
@@ -137,10 +137,9 @@ private fun MainActivity.inspect(role: Role): Checks {
     val wifi = cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
     val manager = channels()
     val audio = getSystemService(AudioManager::class.java)
-    val alarm = manager.getNotificationChannel(ALERTS)
     return Checks(wifi, needed(role).isEmpty(),manager.areNotificationsEnabled() &&
         manager.getNotificationChannel(SERVICE).importance != NotificationManager.IMPORTANCE_NONE,
-        alarm.importance >= NotificationManager.IMPORTANCE_DEFAULT && alarm.sound != null,
+        manager.silentCritical(this).isEmpty(),
         listOf(AudioManager.STREAM_ALARM,AudioManager.STREAM_MUSIC).all {
             audio.getStreamVolume(it) > 0 && !audio.isStreamMute(it)
         },manager.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL)

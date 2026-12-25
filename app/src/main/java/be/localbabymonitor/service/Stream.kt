@@ -235,8 +235,7 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                     val s = Monitor.settings.value
                     if (b.power.source > 1) context.getSystemService(android.app.NotificationManager::class.java)
                         .cancel(be.localbabymonitor.R.string.unplugged)
-                    for (warning in powerWatch.update(b.power, now, s.drainMinutes * 60000L))
-                        if (s.unplug || warning != Warning.UNPLUGGED) notify(warning)
+                    for (warning in powerWatch.update(b.power, now, s.drainMinutes * 60000L)) notify(warning)
                     state.update { it.copy(power = b.power, lastPower = now, drops = b.drops, captureState = b.capture) }
                 }
                 Kind.AUDIO -> {

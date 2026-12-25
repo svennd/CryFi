@@ -1,6 +1,5 @@
 package be.localbabymonitor
 
-import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.content.*
 import android.media.*
@@ -57,15 +56,6 @@ private fun Code(text: String) {
     SelectionContainer { Text(text) }
 }
 
-@SuppressLint("MissingPermission")
-@Composable
-fun AlarmTest(activity: MainActivity) {
-    Secondary(R.string.test_alarm) {
-        activity.channels().notify(3, activity.notice(ALERTS, activity.getString(R.string.alarm_test))
-            .setCategory(android.app.Notification.CATEGORY_ALARM).setTimeoutAfter(11000).build())
-    }
-}
-
 @Composable
 fun PairPanel(role: Role, activity: MainActivity, go: (Page) -> Unit, test: () -> Unit) {
     val c = activity.setup
@@ -85,8 +75,7 @@ fun PairPanel(role: Role, activity: MainActivity, go: (Page) -> Unit, test: () -
         val manager = activity.channels()
         val sound = activity.getSystemService(AudioManager::class.java)
         blocked = !manager.areNotificationsEnabled() ||
-            manager.getNotificationChannel(ALERTS).importance < NotificationManager.IMPORTANCE_DEFAULT ||
-            manager.getNotificationChannel(ALERTS).sound == null ||
+            manager.silentCritical(activity).isNotEmpty() ||
             sound.getStreamVolume(AudioManager.STREAM_ALARM) == 0 ||
             sound.getStreamVolume(AudioManager.STREAM_MUSIC) == 0 ||
             manager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL

@@ -60,7 +60,8 @@ fun lockedAlarmChecks(context: Context, skipHeartbeat: Boolean): String = runBlo
             val lost = if (failure == Phase.HEARTBEAT) lastBeat else lastGood
             val elapsed = elapsedRealtime()-lost
             delay(1000)
-            check(manager.activeNotifications.any { it.id == 2 && it.notification.channelId == ALERTS })
+            val expected = if (failure == Phase.OUTPUT) Alert.PLAYBACK else Alert.CONNECTION
+            check(manager.activeNotifications.any { it.id == 2 && it.notification.channelId == expected.channel })
             check(keyguard.isKeyguardLocked)
             report += "$failure locked, alarm after $elapsed ms"
             delay(10000)
@@ -71,4 +72,19 @@ fun lockedAlarmChecks(context: Context, skipHeartbeat: Boolean): String = runBlo
         delay(2500)
     }
     report.joinToString("\n")
+}
+
+// Inspect actual Android channels and build each notification without sending it.
+fun verifyChannels(context: Context) {
+    val manager = context.channels()
+    val originals = Alert.entries.associateWith { manager.getNotificationChannel(it.channel) }
+    context.channels()
+    for ((alert,original) in originals) {
+        val channel = manager.getNotificationChannel(alert.channel)
+        check(channel.name == context.getString(alert.title))
+        check(channel.sound == original.sound && channel.shouldVibrate() == original.shouldVibrate())
+        val notice = context.alertNotice(alert,"test").build()
+        check(notice.channelId == alert.channel)
+        check((notice.category == android.app.Notification.CATEGORY_ALARM) == alert.critical)
+    }
 }

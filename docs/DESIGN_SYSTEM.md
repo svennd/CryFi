@@ -13,7 +13,7 @@ The main screen has a power button, current status, raw activity and power infor
 | Settings group | Controls |
 | --- | --- |
 | Listening | Mode, sensitivity, delay explanation and explicit room calibration |
-| Alerts | Test alarm, channel sound and vibration, temporary silence and optional power and sound alerts |
+| Alerts | Test alarm, per-event sound and vibration, previews, temporary silence and optional event switches |
 | Device | Role, room name, pairing, local audio test, setup checks and USB help |
 | Appearance | System, Light and Night |
 | Advanced | Audio tuning and diagnostics, including reconnects, battery source, raw levels, capture, network timing and playback |

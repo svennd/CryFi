@@ -12,7 +12,8 @@ data class Settings(
     val alertDb: Int = -35, val alertMs: Int = 300, val cooldown: Int = 30,
     val unplug: Boolean = true, val drainMinutes: Int = 5,
     val automatic: Boolean = false, val mute: Boolean = true, val hysteresis: Int = 4,
-    val explained: Boolean = false, val calibrationInvalid: Boolean = false
+    val explained: Boolean = false, val calibrationInvalid: Boolean = false,
+    val lowBattery: Boolean = true, val drainAlert: Boolean = true, val restored: Boolean = false
 ) {
     fun limit() = if (automatic) (requireNotNull(baseline) + margin).coerceIn(-65,-20) else threshold
     val sensitivity get() = if (automatic) (15-margin)/12f else (-20-threshold)/45f

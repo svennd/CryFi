@@ -30,6 +30,7 @@ class LayoutChecks : Instrumentation() {
                 return
             }
             checkPreferences(targetContext.cacheDir)
+            verifyChannels(targetContext)
             val activity = startActivitySync(Intent(targetContext,MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             var count = 0

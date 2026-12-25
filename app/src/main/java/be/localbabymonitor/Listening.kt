@@ -37,7 +37,7 @@ private fun Option(label: Int, value: Int, default: Int, range: IntRange, step: 
 }
 
 @Composable
-private fun Toggle(label: Int, enabled: Boolean, change: (Boolean) -> Unit) {
+fun Toggle(label: Int, enabled: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(enabled,
         role = androidx.compose.ui.semantics.Role.Switch,onValueChange = change),
         verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -47,7 +47,7 @@ private fun Toggle(label: Int, enabled: Boolean, change: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun preferenceWriter(): (Settings) -> Unit {
+fun preferenceWriter(): (Settings) -> Unit {
     val context = LocalContext.current.applicationContext
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     return { next ->
@@ -199,6 +199,7 @@ fun Listening(snapshot: Snapshot, page: Page) {
     Secondary(R.string.reset) {
         cancel()
         set(d.copy(alerts = s.alerts,alertDb = s.alertDb,alertMs = s.alertMs,cooldown = s.cooldown,
-            unplug = s.unplug,drainMinutes = s.drainMinutes))
+            unplug = s.unplug,drainMinutes = s.drainMinutes,lowBattery = s.lowBattery,
+            drainAlert = s.drainAlert,restored = s.restored))
     }
 }

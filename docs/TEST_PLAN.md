@@ -1,5 +1,11 @@
 # Validation log and acceptance plan
 
+## Per-event alert sounds
+
+All 52 JVM tests passed. Channel routing, recovery, independent switches and stable channel IDs are covered. Offline debug, instrumentation, provisioning and release builds passed, as did APK isolation checks. Lint reported zero errors. On the idle Pixel 10a, the silent instrumentation run verified registration and names of all nine alert channels, repeated initialization without resetting sound or vibration, notification category and channel selection, preference persistence and 120 layout renders. The temporary test package was removed.
+
+For audible verification, select different tones and vibration settings for two events. Preview each, stop the test, relaunch and check that both choices persist. Disable one optional event and trigger it, then check that critical events are unaffected. Silence a critical channel in Android and verify the parent screen warns. Restore it and check the warning clears. Repeat the locked-phone tests with the selected sounds, including 30-second silence, re-alert, a change of fault during reconnect and a single optional recovery chime. Confirm battery thresholds on both phones. The earlier audio results below predate these separate channels.
+
 ## Simplified interface and VOX
 
 Offline debug, instrumentation, provisioning and unsigned release builds succeeded. All 49 JVM tests passed, including sensitivity, legacy migration, role selection, muted output, soft synthetic tones, transient peaks, hold, pre-buffer, immediate bypass and independent watchdogs. APK handler isolation checks passed. Lint reported zero errors, ten debug warnings and three provisioning warnings, including skipped AndroidX lifecycle checks.

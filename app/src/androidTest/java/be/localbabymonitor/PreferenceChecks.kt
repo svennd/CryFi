@@ -10,7 +10,8 @@ import org.json.JSONObject
 /** Reopen a scratch store to exercise disk persistence without touching the actual phone settings. */
 fun checkPreferences(cache: File) = runBlocking {
     val file = File(cache,"preview-${System.nanoTime()}.preferences_pb")
-    val options = Settings(Mode.VOX,automatic = true,baseline = -58,explained = true).withSensitivity(.8f)
+    val options = Settings(Mode.VOX,automatic = true,baseline = -58,explained = true,
+        restored = true,lowBattery = false,drainAlert = false).withSensitivity(.8f)
     val key = stringPreferencesKey("options")
     repeat(2) { pass ->
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -30,10 +31,11 @@ fun checkPreferences(cache: File) = runBlocking {
                         val legacy = JSONObject(prefs[key]!!)
                         if (legacy.getString("mode") == "ADAPTIVE") legacy.remove("baseline")
                         legacy.put("mode",mode)
-                        for (field in listOf("automatic","explained","invalid","mute","hysteresis")) legacy.remove(field)
+                        for (field in listOf("automatic","explained","invalid","mute","hysteresis","lowBattery","drainAlert","restored")) legacy.remove(field)
                         prefs[key] = legacy.toString()
                     }
                     val result = store.loadOptions()
+                    check(!result.restored && result.lowBattery && result.drainAlert)
                     if (mode == "FIXED") check(result.mode == Mode.VOX && !result.automatic)
                     else if (result.baseline != null) check(result.mode == Mode.VOX && result.automatic)
                     else check(result.mode == Mode.CONTINUOUS && result.calibrationInvalid)

@@ -3,7 +3,6 @@ package be.localbabymonitor.service
 import android.app.*
 import android.content.*
 import android.content.pm.ServiceInfo
-import android.media.*
 import android.os.*
 import android.os.SystemClock.elapsedRealtime
 import be.localbabymonitor.*
@@ -42,22 +41,6 @@ fun Intent.power(): Power {
     return Power(if (scale > 0 && level in 0..scale) level * 100 / scale else -1, source, state,
         if (!hasExtra("present")) 0 else if (getBooleanExtra("present", false)) 1 else 2,
         extra("health"), getIntExtra("temperature", Int.MIN_VALUE))
-}
-
-const val ALERTS = "failures"
-const val SERVICE = "monitor"
-const val EVENTS = "events"
-fun Context.channels(): NotificationManager {
-    val manager = getSystemService(NotificationManager::class.java)
-    manager.createNotificationChannel(NotificationChannel(SERVICE, getString(R.string.channel), NotificationManager.IMPORTANCE_LOW))
-    manager.createNotificationChannel(NotificationChannel(ALERTS, getString(R.string.alert_channel),
-        NotificationManager.IMPORTANCE_HIGH).apply {
-        enableVibration(true)
-        setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
-            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
-    })
-    manager.createNotificationChannel(NotificationChannel(EVENTS, getString(R.string.events), NotificationManager.IMPORTANCE_DEFAULT))
-    return manager
 }
 
 fun Context.notice(channel: String, text: String): Notification.Builder {
@@ -128,8 +111,11 @@ class MonitorService : Service() {
             worker.launch {
                 val watch = PowerWatch()
                 Monitor.localPower.collect { power ->
-                    if (watch.update(power, elapsedRealtime()).any { it == Warning.LOW || it == Warning.CRITICAL })
-                        event(R.string.parent_battery)
+                    for (warning in watch.update(power, elapsedRealtime())) when (warning) {
+                        Warning.CRITICAL -> postEvent(manager,Alert.CRITICAL,R.string.parent_critical)
+                        Warning.LOW -> postEvent(manager,Alert.LOW,R.string.parent_battery)
+                        else -> Unit
+                    }
                 }
             }
         }
@@ -160,16 +146,14 @@ class MonitorService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun event(text: Int) {
-        manager.notify(text, notice(EVENTS, getString(text)).setAutoCancel(true).build())
+    private fun warning(warning: Warning?) {
+        val event = warning.alert()
+        postEvent(manager,event,when (warning) {
+            Warning.LOW -> R.string.low
+            Warning.CRITICAL -> R.string.critical
+            else -> event.title
+        })
     }
-    private fun warning(warning: Warning?) = event(when (warning) {
-        Warning.LOW -> R.string.low
-        Warning.CRITICAL -> R.string.critical
-        Warning.UNPLUGGED -> R.string.unplugged
-        Warning.DRAIN -> R.string.drain
-        null -> R.string.activity
-    })
 
     override fun onDestroy() {
         worker.cancel()
@@ -182,22 +166,29 @@ class MonitorService : Service() {
 }
 
 suspend fun Context.watchdog(health: Health, manager: NotificationManager, state: MutableStateFlow<Snapshot>) {
+    val routing = AlarmRouting()
+    var posted: Alert? = null
     var next = 0L
     while (currentCoroutineContext().isActive) {
         val now = elapsedRealtime()
         val phase = health.tick(now)
         val remaining = (health.snoozeUntil - now).coerceAtLeast(0)
         state.update { it.copy(phase = phase, alarm = health.alarm, snoozed = remaining, lastPlayback = health.lastPlayback) }
-        if (health.alarm && remaining == 0L) {
-            if (now >= next) {
-                val message = getString(R.string.alarm_text, getString(phase.label()))
-                manager.notify(2, notice(ALERTS, message).setCategory(Notification.CATEGORY_ALARM)
-                    .setOngoing(true).build())
-                next = now + 8000
-            }
-        } else if (next != 0L) {
+        val event = routing.update(phase,health.alarm)
+        if (posted != null && (!health.alarm || remaining > 0)) {
             manager.cancel(2)
-            next = 0
+            posted = null
+        }
+        if (event == Alert.RESTORED) postEvent(manager,event)
+        else if (event != null && remaining == 0L && (posted == null || now >= next)) {
+            // A reconnect may cycle through multiple phases. Let each alarm play until
+            // the next scheduled repeat instead of cutting it short on each change.
+            if (posted != null && posted != event) manager.cancel(2)
+            manager.cancel(PREVIEW_ID)
+            val message = getString(R.string.alarm_text, getString(phase.label()))
+            manager.notify(2,alertNotice(event,message).setOngoing(true).build())
+            posted = event
+            next = now + 8000
         }
         delay(100)
     }

@@ -21,6 +21,7 @@ suspend fun DataStore<Preferences>.saveOptions(s: Settings) {
         put("baseline", s.baseline); put("hold", s.holdMs); put("open", s.openMs)
         put("delay", s.delayMs); put("attenuation", s.attenuation); put("alerts", s.alerts)
         put("alertDb", s.alertDb); put("alertMs", s.alertMs); put("cooldown", s.cooldown)
+        put("lowBattery",s.lowBattery); put("drainAlert",s.drainAlert); put("restored",s.restored)
         put("unplug", s.unplug); put("drain", s.drainMinutes)
     }.toString()
     edit { it[key] = value }
@@ -35,7 +36,8 @@ suspend fun DataStore<Preferences>.loadOptions(): Settings = runCatching {
             getInt("delay"), getInt("attenuation"), getBoolean("alerts"), getInt("alertDb"),
             getInt("alertMs"), getInt("cooldown"), getBoolean("unplug"), getInt("drain"),
             optBoolean("automatic",false),optBoolean("mute",true),optInt("hysteresis",4),
-            optBoolean("explained",false),optBoolean("invalid",false)).migrate(getString("mode"))
+            optBoolean("explained",false),optBoolean("invalid",false),
+            optBoolean("lowBattery",true),optBoolean("drainAlert",true),optBoolean("restored",false)).migrate(getString("mode"))
     }
 }.getOrDefault(Settings(calibrationInvalid = true))
 

@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
 enum class Page(val title: Int, val parent: Page? = null) {
     MAIN(R.string.monitor_title), SETTINGS(R.string.prefs, MAIN),
     APPEARANCE(R.string.appearance, SETTINGS), LISTEN(R.string.options, SETTINGS),
-    ALERTS(R.string.alert_power, SETTINGS), DEVICE(R.string.device, SETTINGS),
+    ALERTS(R.string.alert_power, SETTINGS), SOUNDS(R.string.alert_sounds, ALERTS), DEVICE(R.string.device, SETTINGS),
     ADVANCED(R.string.advanced, SETTINGS), AUDIO(R.string.audio, ADVANCED),
     DIAGNOSTICS(R.string.diagnostics, ADVANCED), CHECKS(R.string.checks, DEVICE),
     LOCAL(R.string.local_test, DEVICE), PAIR(R.string.pairing, DEVICE)
@@ -175,13 +175,13 @@ private fun MonitorApp(activity: MainActivity, theme: Appearance) {
                         if (controller.message != 0) Secondary(R.string.pending_setup) { go(Page.PAIR) }
                         else CircularProgressIndicator()
                     } else {
+                        AccessWarning(activity,role,go)
                         val linked = controller.linked || controller.pending
                         Everyday(snapshot,role,options,now(),local,linked,{
                             if (!linked || activity.needed(role).isNotEmpty()) go(Page.PAIR)
                             else runCatching { controller.start(role) }.onFailure { controller.message = R.string.failed }
                         },::stop) { Volume(activity) }
                         if (controller.message != 0) Text(stringResource(controller.message),color = Tone.CRITICAL.color())
-                        AccessWarning(activity,role,go)
                     }
                     Page.SETTINGS -> SettingsPage(role,theme,go)
                     Page.APPEARANCE -> AppearancePage(theme) { choice ->
@@ -204,8 +204,9 @@ private fun MonitorApp(activity: MainActivity, theme: Appearance) {
                     Page.DIAGNOSTICS -> Diagnostics(activity,snapshot,role)
                     Page.LOCAL -> if (!active && role != null) LocalAudioPanel(back)
                     Page.LISTEN, Page.AUDIO -> Listening(snapshot,page)
+                    Page.SOUNDS -> AlertSounds(activity,snapshot.alarm)
                     Page.ALERTS -> {
-                        AlertControls(activity,snapshot)
+                        AlertControls(activity,snapshot,go)
                         Listening(snapshot,page)
                     }
                     Page.PAIR -> if (active) Text(stringResource(R.string.remove_locked))
