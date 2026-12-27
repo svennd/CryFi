@@ -8,6 +8,9 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+// Five seconds of audio per parent, so a brief Wi-Fi stall does not end its session.
+const val HUB_FRAMES = 250
+
 // One capture worker per baby service. Frames are immutable after capture.
 // Socket writers drain independent bounded queues outside this lock.
 class MicrophoneHub(
@@ -20,7 +23,7 @@ class MicrophoneHub(
     private var worker: Job? = null
 
     @Synchronized fun subscribe(): Channel<AudioFrame> {
-        val queue = Channel<AudioFrame>(6)
+        val queue = Channel<AudioFrame>(HUB_FRAMES)
         clients.add(queue)
         if (worker == null) {
             report(Phase.CONNECTED,null,0)

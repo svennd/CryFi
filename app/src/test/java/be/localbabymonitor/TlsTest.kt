@@ -79,6 +79,36 @@ class TlsTest {
         }
     }
 
+    @Test(timeout = 30000) fun babyCanDialOutWhileKeepingItsIdentityRole() = withIdentity { server,pin ->
+        val executor = Executors.newSingleThreadExecutor()
+        val loopback = InetAddress.getLoopbackAddress()
+        val secret = randomBytes(48)
+        val stored = Parents.read(digest(secret)).pack()
+        try {
+            for ((credentials,expected) in listOf(secret to true, randomBytes(48) to false)) {
+                ServerSocket(0,1,loopback).use { parent ->
+                    parent.soTimeout = 4000
+                    val baby = executor.submit<Boolean> {
+                        Socket(loopback,parent.localPort).use { socket ->
+                            runCatching {
+                                val wire = secure(socket,server,false)
+                                wire.hello()
+                                ParentAccess().join(wire.receive(Kind.AUTH).second,socket) { stored }
+                                wire.send(Kind.OK,ByteArray(8))
+                            }.isSuccess
+                        }
+                    }
+                    parent.accept().use { socket ->
+                        assertEquals(expected,runCatching {
+                            secure(socket,tls(pin = pin),true).authenticate(credentials)
+                        }.isSuccess)
+                    }
+                    assertEquals(expected,baby.get(5,TimeUnit.SECONDS))
+                }
+            }
+        } finally { executor.shutdownNow() }
+    }
+
     @Test(timeout = 30000) fun twoLiveTlsParentsAndSelectiveRemoval() = withIdentity { server,pin ->
         runBlocking(Dispatchers.IO) {
             val access = ParentAccess()

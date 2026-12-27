@@ -124,7 +124,15 @@ fun AlertSounds(activity: MainActivity, alarm: Boolean) {
     if (player.error != 0) Text(stringResource(player.error),color = Tone.CRITICAL.color())
     for (critical in listOf(true,false)) {
         Title(if (critical) R.string.critical_alerts else R.string.optional_alerts)
-        if (critical) Note(stringResource(R.string.critical_help))
+        if (critical) {
+            Panel {
+                Option(R.string.alarm_after,options.alarmMinutes,be.localbabymonitor.monitoring.ALARM_MINUTES,1..15,1,R.string.unit_min) {
+                    set(options.copy(alarmMinutes = it))
+                }
+                Note(stringResource(R.string.alarm_after_help))
+            }
+            Note(stringResource(R.string.critical_help))
+        }
         Panel {
             for (event in Alert.entries.filter { it.critical == critical }) {
                 MenuRow(event.title,Icons.Default.Notifications,descriptions[event]) {

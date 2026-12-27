@@ -34,7 +34,7 @@ internal suspend fun transmit(wire: Wire, id: Long, extend: () -> Unit,
             val (kind, body) = wire.receive(Kind.PING, Kind.PONG, Kind.STOP, Kind.ERROR)
             when (kind) {
                 Kind.PING -> wire.send(Kind.PONG, body)
-                Kind.PONG -> { require(clock() - body.number() in 0..2500); extend() }
+                Kind.PONG -> { require(clock() - body.number() in 0..5000); extend() }
                 else -> error("Stopped")
             }
         }

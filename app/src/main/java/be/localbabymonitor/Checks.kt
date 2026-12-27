@@ -66,7 +66,7 @@ fun AlertControls(activity: MainActivity,s: Snapshot,go: (Page) -> Unit) {
         AlarmTest(activity)
         Note(stringResource(R.string.alarm_help))
         if (s.alarm) {
-            if (s.snoozed > 0) Text(stringResource(R.string.snoozed,(s.snoozed+999)/1000))
+            if (s.snoozed > 0) Text(stringResource(R.string.snoozed,(s.snoozed+59999)/60000))
             else Action(R.string.ack) { Monitor.acknowledge() }
         }
     }

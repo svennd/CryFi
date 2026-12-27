@@ -14,7 +14,7 @@ import org.junit.Test
 
 class ParentsTest {
     @Test fun startupStaysQuietUntilAuthenticatedAndReconnectDoesNotDisarm() {
-        val health = Health(0)
+        val health = Health(0) { 4800 }
         repeat(30) {
             health.disconnect(Phase.NETWORK)
             assertEquals(Phase.STARTING,health.tick(it*10000L))
@@ -50,17 +50,25 @@ class ParentsTest {
         assertThrows(IllegalArgumentException::class.java) { Parents.read(records.pack()!! + 0.toByte()) }
     }
 
-    @Test fun rejectsDuplicateSessionsAndFifthParent() {
+    @Test fun returningParentReplacesItsSessionAndFifthIsRejected() {
         val access = ParentAccess()
         var bytes: ByteArray? = null
+        var closed = 0
         val credentials = List(MAX_PARENTS) { randomBytes(48) }
-        val sockets = credentials.map { Closeable { } }
+        val sockets = credentials.map { Closeable { closed++ } }
         for ((i,secret) in credentials.withIndex()) {
             access.add(digest(secret),{ bytes },{ bytes = it })
             access.join(secret,sockets[i]) { bytes }
         }
         assertEquals(MAX_PARENTS,access.connected.value.size)
-        assertThrows(IllegalStateException::class.java) { access.join(credentials.first(),Closeable {}) { bytes } }
+        val returning = Closeable {}
+        val id = access.join(credentials.first(),returning) { bytes }
+        assertEquals(1,closed)
+        // The replaced session finishing late must not mark the new one offline.
+        access.leave(id,sockets.first())
+        assertEquals(MAX_PARENTS,access.connected.value.size)
+        assertThrows(NoSuchElementException::class.java) { access.join(randomBytes(48),Closeable {}) { bytes } }
+        assertEquals(1,closed)
         assertThrows(IllegalArgumentException::class.java) { access.add(randomBytes(32),{ bytes },{ bytes = it }) }
         assertEquals(MAX_PARENTS,access.phones { bytes }.size)
     }
@@ -77,11 +85,12 @@ class ParentsTest {
             }) { _,_,_ -> }
             val fast = hub.subscribe()
             val slow = hub.subscribe()
-            repeat(20) {
+            repeat(HUB_FRAMES + 1) {
                 val frame = AudioFrame(it.toLong(),0,ShortArray(SAMPLES))
                 input.send(frame)
                 assertSame(frame,fast.receive())
             }
+            // It survived the full queue, then the next frame closed it.
             assertTrue(slow.tryReceive().isClosed)
             assertEquals(1,starts)
             assertFalse(stopped.isCompleted)

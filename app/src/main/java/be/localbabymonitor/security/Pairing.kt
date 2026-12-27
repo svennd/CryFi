@@ -61,7 +61,7 @@ fun tls(keys: Array<KeyManager>? = null, pin: ByteArray? = null): SSLContext =
 fun SSLSocket.negotiate(client: Boolean): Wire {
     useClientMode = client
     enabledProtocols = supportedProtocols.filter { it in listOf("TLSv1.3", "TLSv1.2") }.toTypedArray()
-    soTimeout = 3500
+    soTimeout = 8000
     tcpNoDelay = true
     startHandshake()
     return Wire(inputStream, outputStream)

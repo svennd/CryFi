@@ -118,7 +118,7 @@ fun Everyday(s: Snapshot, role: Role, options: Settings, clock: Long, local: Pow
         }
         if (fault) {
             if (s.alarm) {
-                if (s.snoozed > 0) Text(stringResource(R.string.snoozed,(s.snoozed+999)/1000))
+                if (s.snoozed > 0) Text(stringResource(R.string.snoozed,(s.snoozed+59999)/60000))
                 else Action(R.string.ack) { Monitor.acknowledge() }
             }
         } else {

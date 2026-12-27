@@ -30,15 +30,24 @@ Replace SERIAL with the identifier of an authorized device marked `device`. Choo
 1. Install the same version of CryFi on both phones. Permissions are requested when you show or scan the pairing code: notifications and, if requested, local network access on both phones, the microphone on the baby phone and the camera on the parent. Use a trusted Wi-Fi network without client isolation. An internet uplink is unnecessary.
 2. On the baby phone tap **Show pairing code**. Keep the private, single-use QR code visible. Its border empties over five minutes, turning yellow at half time and red in the last minute.
 3. On an unpaired parent phone tap **Scan QR code**, grant camera access when asked and center the entire baby code in the frame. Pairing starts automatically. The scanner closes on success, cancellation, leaving the app or a 60-second timeout. A parent phone needs a working rear camera to pair. Already paired devices skip scanning. If the acknowledgement was lost, retry authentication with Start. If that fails, remove the pairing on both phones and repeat. Changing addresses does not change the pinned identity.
-4. Both phones confirm the pairing and offer **Start monitoring**. The order does not matter. The first time, the parent asks whether you hear the baby phone, then plays the alarm. **Later** repeats these questions the next time you open the app. Verify live sound, current battery status, output route and **Test alarm**. If discovery fails, stop the parent and open **Settings → Advanced → Manual connection** and enter the IP and port from **Settings → Checks and tests → Diagnostics** on the baby phone, separated by a vertical bar. Clear this override to return to discovery. The port can change after restarting the baby service.
+4. Both phones confirm the pairing and offer **Start monitoring**. The order does not matter. The first time, the parent asks whether you hear the baby phone, then plays the alarm. **Later** repeats these questions the next time you open the app. Verify live sound, current battery status, output route and **Test alarm**. If discovery fails, stop the parent and open **Settings → Advanced → Manual connection** and enter the IP and port from **Settings → Checks and tests → Diagnostics** on the baby phone, separated by a vertical bar. Clear this override to return to discovery. The port is normally 28765. Diagnostics shows a different one if another app already uses it.
 5. The baby waits for an authenticated parent before opening the microphone. Both services have a notification with Stop. Stop the parent first to avoid a loss alarm. After force-stop or reboot, reopen the app and start explicitly.
-6. Verify Wi-Fi interruption and recovery with both screens locked. Check DND, notification channel sounds, Bluetooth, media and alarm volume and manufacturer battery restrictions. Acknowledgement pauses failure alerts for 30 seconds. A missing or stalled stream should warn within five seconds under normal scheduling. This target needs physical measurement.
+6. Verify Wi-Fi interruption and recovery with both screens locked. Check DND, notification channel sounds, Bluetooth, media and alarm volume and manufacturer battery restrictions. Acknowledgement pauses failure alerts for 10 minutes. A missing or stalled stream shows on screen within a few seconds and alarms after the delay under **Alert sounds**, three minutes by default.
 
 ### Several parent phones
 
 One baby phone accepts up to four paired parents, and all of them can listen at once. On the baby phone open **Settings → Device → Paired phones** and tap **Add parent phone**. Each parent needs a fresh code. The list shows each phone and whether it is connected. Use **Rename** to tell them apart. If there are several phones and some have no name, those show an ID. Match it with the ID on the parent's own **Paired phones** screen.
 
 **Remove** on the baby phone revokes that parent immediately, even during monitoring. If it was listening, it may sound a loss alarm. Other parents stay connected. Removing the pairing on a parent only makes that phone forget the baby, so remove it on the baby phone too. The parent must stop monitoring first.
+
+### Two Wi-Fi networks
+
+Both arrangements of two routers in a row work without settings, once the phones are paired:
+
+- **Baby phone on the outer router:** the parent connects to it, using the last address that worked or a search of the outer network.
+- **Baby phone behind the second router:** the parent cannot reach it, so the baby phone looks for the parent on the outer network and connects from its side. This normally takes up to about 20 seconds, or a minute if the parent has been away for more than ten minutes.
+
+Pair the phones while both are on the same Wi-Fi. The search covers only a `192.168.x.x` network directly above the phone's own, and only while a paired phone is missing. It cannot help if a router isolates its Wi-Fi clients, blocks ping replies, or if both phones are behind different second routers. Switching the second router to access point mode avoids all of this.
 
 ### Before the first connection
 
@@ -60,7 +69,7 @@ In **Settings → Listening**, move sensitivity towards Quiet sounds and try spe
 
 On the parent phone open **Settings → Alerts → Alert sounds**. Tap an event to open its Android notification settings. Choose a sound and vibration there, then return and tap **Preview**. Preview sends a test notification even if the optional event switch is off. Android notification settings, volume, routing and Do Not Disturb still apply. **Stop preview** cancels only the test. The general **Test alarm** button uses the connection-loss sound.
 
-Connection loss (including stalled audio and missing heartbeats), microphone failure and playback failure each have a separate channel. These alarms repeat every eight seconds while unresolved unless temporarily silenced. Critical battery has its own one-time warning when either phone falls below 10%. A red warning identifies disabled or silent critical channels. Check audibility with the phone locked.
+Connection loss (including stalled audio and missing heartbeats), microphone failure and playback failure each have a separate channel. These alarms start after the **Alarm after** delay (1 to 15 minutes, 3 by default) and repeat every minute while unresolved unless temporarily silenced. Critical battery has its own one-time warning when either phone falls below 10%. A red warning identifies disabled or silent critical channels. Check audibility with the phone locked.
 
 Low battery, charger removal, drain while plugged in, sound activity, recovery and listening started each have an independent switch. Recovery is off by default and plays once after an alarm clears and live audio is stable. A new session starts quietly.
 
@@ -76,10 +85,10 @@ See [protocol](PROTOCOL.md), [security](SECURITY.md), [USB provisioning](PROVISI
 4. The microphone stops before playback. Listen for clear speech without gaps or repeated syllables. Verify the microphone indicator clears. A completed test cannot establish audibility.
 5. Repeat and tap **Stop test** during capture and playback. Check that leaving the app or locking the phone cancels the test. Try denying permission and muting media volume. Confirm the test reports a problem and can be restarted.
 
-The test holds at most 150 encoded [audio frames](PROTOCOL.md) in RAM and clears them on exit. No file or network output is used. Capture uses an eight-frame queue. Local replay primes four frames and live listening primes six frames. Playback caps outstanding audio at ten frames. The test deliberately separates capture and playback to avoid feedback. Its delay does not measure live monitoring latency.
+The test holds at most 150 encoded [audio frames](PROTOCOL.md) in RAM and clears them on exit. No file or network output is used. Capture uses a 50-frame queue. Local replay primes four frames and caps outstanding audio at ten. Live listening primes 15 frames and caps it at 18. The test deliberately separates capture and playback to avoid feedback. Its delay does not measure live monitoring latency.
 
 The test requires 16 kHz mono PCM16. Unsupported devices report failure. On a device or stream fault, restart manually to create fresh audio resources. Older Android versions below API 29 lack the recording silencing check. Live sessions attempt to reconnect while both services remain running.
 
 ## Pending validation
 
-The Xiaomi Mi A2 Lite and Pixel 10a passed a short live audio and screen-off check. The user heard the loss alarm after a deliberate service stop. Initial dropouts and repeated reconnection attempts need investigation. Actual Wi-Fi outages, locked-screen alarm delivery and eight-hour endurance remain unverified. See [the test report](TEST_PLAN.md).
+The Xiaomi Mi A2 Lite and Pixel 10a passed a short live audio and screen-off check. The user heard the loss alarm after a deliberate service stop. Causes of dropouts have since been fixed in code, but the fixes have not yet run on phones. Actual Wi-Fi outages, locked-screen alarm delivery and eight-hour endurance remain unverified. See [the test report](TEST_PLAN.md).

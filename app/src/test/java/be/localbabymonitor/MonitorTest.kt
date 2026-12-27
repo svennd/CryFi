@@ -1,7 +1,7 @@
 package be.localbabymonitor
 
 import be.localbabymonitor.audio.*
-import be.localbabymonitor.discovery.sameSubnet
+import be.localbabymonitor.discovery.*
 import be.localbabymonitor.monitoring.*
 import be.localbabymonitor.monitoring.Phase
 import be.localbabymonitor.monitoring.Warning
@@ -35,6 +35,73 @@ class MonitorTest {
         assertFalse(sameSubnet(a, a, 0))
     }
 
+    @Test fun routedHomeSubnetsAreAllowedButPublicAddressesAreNot() {
+        fun private(text: String) = isPrivate(java.net.InetAddress.getByName(text))
+        for (host in listOf("192.168.0.12","192.168.1.77","10.4.0.1","172.16.0.1","172.31.9.9","fd12::1"))
+            assertTrue(host, private(host))
+        for (host in listOf("8.8.8.8","172.32.0.1","192.169.0.1","100.64.0.1","2a02::1","fe80::1"))
+            assertFalse(host, private(host))
+    }
+
+    @Test fun shortOutagesStayQuietAndLongOnesAlarmByDefault() {
+        val h = Health(0)
+        h.begin(42,0); h.good(1000); h.tick(1000)
+        h.disconnect(Phase.OUTPUT)
+        assertEquals(Phase.OUTPUT,h.tick(170_000))
+        assertFalse(h.alarm)
+        // Sound came back for a moment, so the count starts again.
+        h.begin(43,171_000)
+        h.status(beat(171_000).copy(session = 43),171_000); h.raw(1,171_000); h.playback(171_000)
+        assertEquals(Phase.LIVE,h.tick(171_000))
+        h.disconnect(Phase.NETWORK)
+        h.tick(350_990)
+        assertFalse(h.alarm)
+        h.tick(351_000)
+        assertTrue(h.alarm)
+    }
+
+    @Test fun searchCoversOnlyTheHomeNetworkAboveOurOwn() {
+        val own = listOf(java.net.InetAddress.getByName("192.168.1.77"))
+        fun reply(host: String) = "PING 192.0.2.1 (192.0.2.1) 56(84) bytes of data.\nFrom $host icmp_seq=1 Time to live exceeded\n"
+        val hosts = outerHosts(reply("192.168.0.1"),own)
+        assertEquals(254,hosts.size)
+        assertEquals("192.168.0.1",hosts.first())
+        assertEquals("192.168.0.254",hosts.last())
+        assertEquals(254,outerHosts(reply("192.168.0.1:"),own).size)
+        for (host in listOf("192.168.1.1","10.0.0.1","172.16.0.1","81.82.1.1"))
+            assertTrue(host,outerHosts(reply(host),own).isEmpty())
+        assertTrue(outerHosts("100% packet loss",own).isEmpty())
+        assertTrue(outerHosts(reply("192.168.1.1"),listOf(java.net.InetAddress.getByName("192.168.10.7"))).isNotEmpty())
+    }
+
+    @Test fun preferredPortFallsBackWhenTaken() {
+        val loopback = java.net.InetAddress.getLoopbackAddress()
+        bind(loopback,0).use { first ->
+            bind(loopback,first.localPort).use { second ->
+                assertTrue(second.isBound)
+                assertNotEquals(first.localPort,second.localPort)
+            }
+        }
+    }
+
+    @Test fun clockDriftIsNotMistakenForLateAudio() {
+        val drifting = Lateness()
+        // 50 ppm for ten hours adds 1.8 seconds to the raw offset.
+        for (now in 0L..36_000_000L step 1000) assertTrue(drifting.update(now / 20000,now) <= 2)
+        val stalled = Lateness()
+        assertEquals(0L,stalled.update(500,1000))
+        assertEquals(1500L,stalled.update(2000,2500))
+        assertEquals(0L,stalled.update(400,3000))
+    }
+
+    @Test fun savedAddressFollowsTheBaby() {
+        val peer = Peer(randomBytes(32),secret,Endpoint("192.168.1.5",40000),randomBytes(12))
+        val moved = Peer.unpack(peer.at(Endpoint("192.168.0.7",STREAM_PORT)).pack())
+        assertEquals(Endpoint("192.168.0.7",STREAM_PORT),moved.address)
+        assertEquals(peer.id,moved.id)
+        assertArrayEquals(secret,moved.credentials)
+    }
+
     @Test fun wireRejectsAudioBeforeAuthentication() {
         fun wire(kind: Kind) = Wire(packet(kind, ByteArray(kind.size)).inputStream(), ByteArrayOutputStream())
         reject { wire(Kind.AUDIO).receive(Kind.AUTH) }
@@ -49,7 +116,7 @@ class MonitorTest {
     @Test fun heartbeatCodecAndReplay() {
         val b = beat(1)
         assertEquals(b, Beat.parse(b.bytes()))
-        val h = Health(0)
+        val h = Health(0) { 4800 }
         h.begin(42,0); h.status(b, 5)
         reject { h.status(b, 6) }
         reject { h.status(beat(2).copy(session = 7), 7) }
@@ -58,7 +125,7 @@ class MonitorTest {
 
     @Test fun independentDeadlinesAndRecovery() {
         for (missing in listOf(Phase.AUDIO, Phase.HEARTBEAT, Phase.OUTPUT)) {
-            val h = Health(0)
+            val h = Health(0) { 4800 }
             h.begin(42,0); h.good(10)
             assertEquals(Phase.LIVE, h.tick(10))
             for (t in listOf(2010L, 5010L)) {
@@ -69,7 +136,7 @@ class MonitorTest {
             }
             assertTrue(h.alarm)
             h.acknowledge(5100)
-            assertEquals(35100, h.snoozeUntil)
+            assertEquals(5100 + SNOOZE_MS, h.snoozeUntil)
             h.good(5200); assertEquals(Phase.BUFFERING,h.tick(5200))
             for (i in 6L..9L) { h.good(i*1000); h.tick(i*1000) }
             assertFalse(h.alarm)
@@ -77,10 +144,10 @@ class MonitorTest {
     }
 
     @Test fun reconnectNeverResetsDeadline() {
-        val h = Health(0)
+        val h = Health(0) { 4800 }
         repeat(10) { h.begin(it.toLong(),it*600L); h.disconnect(Phase.NETWORK); h.tick(it*600L) }
         assertTrue(h.alarm)
-        assertEquals(listOf(0L,1000,2000,4000,8000,10000), (0..5).map { retryDelay(it,0) })
+        assertEquals(listOf(0L,1000,2000,4000,5000,5000), (0..5).map { retryDelay(it,0) })
     }
 
     @Test fun powerTransitions() {
@@ -129,7 +196,7 @@ class MonitorTest {
     }
 
     @Test fun stalledCaptureCannotHideBehindNewStatusMessages() {
-        val h = Health(0)
+        val h = Health(0) { 4800 }
         h.begin(42,0)
         h.good(10)
         h.tick(10)
@@ -140,19 +207,24 @@ class MonitorTest {
             assertEquals(Phase.AUDIO, h.tick(now))
         }
         assertTrue(h.alarm)
+        assertFalse(h.needsReset(5004,0))
         assertTrue(h.needsReset(5010,0))
     }
 
-    @Test fun micFailureAlarmsImmediatelyAndSnoozeExpires() {
-        val h = Health(0)
+    @Test fun micFailureShowsAtOnceThenAlarmsAndSnoozeExpires() {
+        val h = Health(0) { 4800 }
         h.begin(42,0)
         h.status(beat(1).copy(capture = 2), 1)
         assertEquals(Phase.MIC,h.tick(1))
+        assertFalse(h.alarm)
+        h.status(beat(2).copy(capture = 2),4801)
+        assertEquals(Phase.MIC,h.tick(4801))
         assertTrue(h.alarm)
-        h.acknowledge(100)
-        h.acknowledge(200)
-        assertEquals(30100L,h.snoozeUntil)
-        assertEquals(Phase.MIC,h.tick(30101))
+        h.acknowledge(5000)
+        h.acknowledge(5100)
+        assertEquals(5000 + SNOOZE_MS,h.snoozeUntil)
+        assertTrue(5001 + SNOOZE_MS > h.snoozeUntil)
+        h.tick(5001 + SNOOZE_MS)
         assertTrue(h.alarm)
     }
 

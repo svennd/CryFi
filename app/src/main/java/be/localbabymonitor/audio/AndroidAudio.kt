@@ -27,7 +27,7 @@ class AndroidAudio(private val manager: AudioManager) {
         }
         for (source in sources) {
             val record = try {
-                AudioRecord(source, RATE, channel, encoding, maxOf(minimum, PCM_BYTES * 8))
+                AudioRecord(source, RATE, channel, encoding, maxOf(minimum, PCM_BYTES * 25))
             } catch (_: IllegalArgumentException) { continue }
             var started = false
             try {
@@ -67,9 +67,9 @@ class AndroidAudio(private val manager: AudioManager) {
         throw AudioFailure(Fault.INPUT)
     }
 
-    fun speaker(): Sink = speaker({}, {}, {})
+    fun speaker(): Sink = speaker({}, {}) {}
 
-    fun speaker(onProgress: () -> Unit, onInterrupted: () -> Unit, onRoute: (Int) -> Unit): Sink {
+    fun speaker(onProgress: () -> Unit, onInterrupted: () -> Unit, prime: Int = 6, onRoute: (Int) -> Unit): Sink {
         val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
         val channel = AudioFormat.CHANNEL_OUT_MONO
@@ -98,13 +98,15 @@ class AndroidAudio(private val manager: AudioManager) {
                 .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setEncoding(encoding)
                     .setChannelMask(channel).build())
                 .setTransferMode(AudioTrack.MODE_STREAM)
-                .setBufferSizeInBytes(maxOf(minimum, PCM_BYTES * 6)).build()
+                .setBufferSizeInBytes(maxOf(minimum, PCM_BYTES * prime)).build()
                 .also {
                     if (it.state != AudioTrack.STATE_INITIALIZED || it.sampleRate != RATE ||
-                        it.bufferSizeInFrames < SAMPLES * 6) {
+                        it.bufferSizeInFrames < SAMPLES * prime) {
                         it.release()
                         throw AudioFailure(Fault.OUTPUT)
                     }
+                    // Start once primed even if the device minimum buffer is larger.
+                    if (Build.VERSION.SDK_INT >= 31) it.setStartThresholdInFrames(SAMPLES * prime)
                 }
         } catch (e: Exception) {
             manager.abandonAudioFocusRequest(focus)

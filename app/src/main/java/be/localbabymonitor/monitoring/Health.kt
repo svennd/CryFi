@@ -31,7 +31,12 @@ data class Beat(val session: Long, val number: Long, val sequence: Long, val age
 
 enum class Phase { OFF, STARTING, WAITING, CONNECTED, BUFFERING, LIVE, NETWORK, HEARTBEAT, AUDIO, MIC, OUTPUT, ERROR }
 
-class Health(start: Long) {
+const val ALARM_MINUTES = 3
+const val SNOOZE_MS = 600_000L
+
+// Reports trouble at once on screen, but alarms only after a sustained loss of sound.
+// Until then the app quietly keeps trying to get the sound back.
+class Health(start: Long, private val alarmAfter: () -> Long = { ALARM_MINUTES * 60000L }) {
     private var armed = false
     private var since = start
     private var healthySince: Long? = null
@@ -71,7 +76,6 @@ class Health(start: Long) {
         session = null
         healthySince = null
         fault = reason
-        if (armed && (reason == Phase.OUTPUT || reason == Phase.MIC)) alarm = true
     }
     @Synchronized fun status(b: Beat, now: Long) {
         require(b.session == session && b.number > beat && b.sequence >= capture)
@@ -82,7 +86,6 @@ class Health(start: Long) {
             capture = b.sequence
             captureTime = now - b.age.coerceAtMost(60000)
         }
-        if (mic == 2) alarm = true
     }
     @Synchronized fun raw(seq: Long, now: Long) {
         require(seq > sequence)
@@ -91,11 +94,12 @@ class Health(start: Long) {
     @Synchronized fun buffering() { played = false }
     @Synchronized fun playback(now: Long) { played = true; output = now; lastPlayback = now }
     @Synchronized fun acknowledge(now: Long) {
-        if (alarm && now >= snoozeUntil) snoozeUntil = now + 30000
+        if (alarm && now >= snoozeUntil) snoozeUntil = now + SNOOZE_MS
     }
     @Synchronized fun needsReset(now: Long, started: Long): Boolean =
-        now - started >= 3000 && (session == null || mic == 2 ||
-            now - minOf(heartbeat, audio, output, captureTime) >= 2500)
+        // Playback retries on its own. Only a silent connection is worth replacing.
+        now - started >= 5000 && (session == null || mic == 2 ||
+            now - minOf(heartbeat, audio, captureTime) >= 5000)
 
     @Synchronized fun tick(now: Long): Phase {
         if (!armed) return Phase.STARTING
@@ -118,13 +122,28 @@ class Health(start: Long) {
         }
         healthySince = null
         val last = minOf(since, heartbeat, audio, output, captureTime)
-        if (now - last >= 4800 || state == Phase.MIC) alarm = true
+        if (now - last >= alarmAfter()) alarm = true
         return state
     }
 }
 
+// How far audio has fallen behind the fastest delivery seen. The two phones' clocks
+// drift, so the reference may rise by 200 ppm. Otherwise drift alone looks like delay
+// after a few hours.
+class Lateness {
+    private var best = 0L
+    private var at = -1L
+    fun update(offset: Long, now: Long): Long {
+        if (at < 0) { best = offset; at = now }
+        val rise = (now - at) / 5000
+        best = minOf(best + rise, offset)
+        at += rise * 5000
+        return offset - best
+    }
+}
+
 fun retryDelay(attempt: Int, jitter: Int = Random.nextInt(0, 250)): Long =
-    if (attempt <= 0) 0 else minOf(10000L, (1000L shl (attempt - 1).coerceAtMost(4)) + jitter)
+    if (attempt <= 0) 0 else minOf(5000L, (1000L shl (attempt - 1).coerceAtMost(4)) + jitter)
 
 enum class Warning { LOW, CRITICAL, UNPLUGGED, DRAIN }
 class PowerWatch {

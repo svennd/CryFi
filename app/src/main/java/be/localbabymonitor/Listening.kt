@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
-private fun Option(label: Int, value: Int, default: Int, range: IntRange, step: Int, unit: Int, change: (Int) -> Unit) {
+internal fun Option(label: Int, value: Int, default: Int, range: IntRange, step: Int, unit: Int, change: (Int) -> Unit) {
     var draft by remember(value) { mutableFloatStateOf(value.toFloat()) }
     val name = stringResource(label)
     val formatted = stringResource(R.string.value,name,draft.roundToInt(),stringResource(unit))
@@ -200,6 +200,6 @@ fun Listening(snapshot: Snapshot, page: Page) {
         cancel()
         set(d.copy(alerts = s.alerts,alertDb = s.alertDb,alertMs = s.alertMs,cooldown = s.cooldown,
             unplug = s.unplug,drainMinutes = s.drainMinutes,lowBattery = s.lowBattery,
-            drainAlert = s.drainAlert,restored = s.restored,connected = s.connected))
+            drainAlert = s.drainAlert,restored = s.restored,connected = s.connected,alarmMinutes = s.alarmMinutes))
     }
 }

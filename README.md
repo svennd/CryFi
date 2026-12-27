@@ -30,13 +30,13 @@ Give an old phone a second job. Leave it in the baby’s room and listen on the 
 
 ## Get started
 
-You need two phones running Android 8 or later on the same local Wi-Fi subnet. Up to four parent phones can listen to one baby phone. Guest networks that isolate devices can prevent pairing.
+You need two phones running Android 8 or later on the same home network. Two Wi-Fi networks in one home usually work too, see [two Wi-Fi networks](docs/SETUP.md#two-wi-fi-networks). Up to four parent phones can listen to one baby phone. Guest networks that isolate devices can prevent pairing.
 
 1. **Install the same build on both phones.** Look for the signed APK under [Releases](https://github.com/svennd/CryFi/releases). If no APK is available yet, follow the [build instructions](docs/SETUP.md).
 2. **Choose a role on each phone.** Choose **Baby phone** in the room and **Parent phone** on the one you carry. Tapped the wrong one? Go back and choose again.
 3. **Pair privately.** Tap **Show pairing code** on the baby phone. On the parent phone, tap **Scan QR code**. The coloured border shows how much of the five minutes is left. Allow the permissions each phone asks for. Keep the one-time code private.
 4. **Tap Start monitoring on both phones.** Plug in the baby phone. Wait for **Monitoring** and check that you hear live sound. Until the first connection, the parent shows **Not listening yet** and does not sound connection alarms. A short sound confirms that listening has started.
-5. **Test before use.** The parent phone asks whether you hear the baby phone and the alarm. Repeat the alarm test any time under **Settings → Alerts → Test alarm**. With both screens locked, interrupt the baby phone’s Wi-Fi and verify that the parent sounds a warning. Reconnect and confirm audio resumes.
+5. **Test before use.** The parent phone asks whether you hear the baby phone and the alarm. Repeat the alarm test any time under **Settings → Alerts → Test alarm**. With both screens locked, turn off the baby phone’s Wi-Fi and verify that the parent alarms after three minutes. Reconnect and confirm audio resumes.
 
 To add, name or remove parent phones, open **Settings → Device → Paired phones** on the baby phone. This also works while it is monitoring.
 
@@ -44,7 +44,7 @@ CryFi remembers each phone’s role and pairing. You start monitoring explicitly
 
 ## What happens if something goes wrong?
 
-CryFi checks the connection, microphone stream and playback separately. Once connected, the parent phone shows any fault and repeats its alarm until monitoring recovers. You can silence it for 30 seconds while you investigate.
+CryFi checks the connection, microphone stream and playback separately. Once connected, the parent phone shows any fault right away and keeps trying to get the sound back. The alarm starts after three minutes without sound and repeats every minute. You can change the delay under **Settings → Alerts → Alert sounds**, or silence the alarm for 10 minutes.
 
 - **Settings → Alerts → Alert sounds** lets you choose and preview a different sound and vibration for each event, including low battery and charger removal.
 - **Settings → Listening** lets you adjust sensitivity or calibrate the room with a fan running. Try speaking softly by the baby phone after adjusting it.

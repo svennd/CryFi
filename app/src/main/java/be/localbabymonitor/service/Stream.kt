@@ -19,6 +19,11 @@ import java.util.concurrent.Semaphore
 internal fun longBytes(t: Long) = ByteBuffer.allocate(8).putLong(t).array()
 internal fun ByteArray.number() = ByteBuffer.wrap(this).long
 
+// 300 ms rides out ordinary Wi-Fi power saving. Up to 500 ms more can queue after a stall.
+const val LIVE_PRIME = 15
+const val LIVE_QUEUE = 25
+const val MAX_LATE_MS = 5000L
+
 class Stream(private val context: Context, private val notify: (Warning?) -> Unit) {
     private val vault = Vault(context)
     private val audio = AndroidAudio(context.getSystemService(AudioManager::class.java))
@@ -38,14 +43,14 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
         val id = encode(vault.publicId())
         val tls = vault.server()
         val lan = Lan(context)
-        lan.listen().use { listener ->
+        lan.listen(STREAM_PORT).use { listener ->
             val display = "${lan.local.hostAddress}|${listener.localPort}"
             state.update { it.copy(phase = Phase.WAITING, endpoint = display) }
             lan.advertise(id, listener.localPort).use {
                 val slots = Semaphore(MAX_PARENTS + 3)
-                while (isActive && lan.current()) {
-                    val socket = try { listener.accept() } catch (_: SocketTimeoutException) { continue }
-                    if (!slots.tryAcquire()) { socket.close(); continue }
+                val away = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+                fun host(socket: Socket, dialed: String? = null) {
+                    if (!slots.tryAcquire()) { socket.close(); return }
                     launch(Dispatchers.IO) {
                         var parent: String? = null
                         try {
@@ -55,6 +60,10 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                                 wire.hello()
                                 val credentials = wire.receive(Kind.AUTH).second
                                 parent = parentAccess.join(credentials,socket) { vault.read(BABY) }
+                                if (dialed != null) {
+                                    if (away.size >= MAX_PARENTS) away.clear()
+                                    away.add(dialed)
+                                }
                                 val session = randomBytes(8)
                                 wire.send(Kind.OK, session)
                                 val frames = hub.subscribe()
@@ -66,7 +75,105 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                         finally { parent?.let { parentAccess.leave(it,socket) } }
                     }.invokeOnCompletion { socket.close(); slots.release() }
                 }
+                val seeker = launch(Dispatchers.IO) { seek(lan,away,::host) }
+                try {
+                    while (isActive && lan.current()) {
+                        val socket = try { listener.accept() } catch (_: SocketTimeoutException) { continue }
+                        host(socket)
+                    }
+                } finally { seeker.cancel() }
             }
+        }
+    }
+
+    // A second router blocks parents outside it from reaching this phone, but not the
+    // reverse. While a paired parent is missing, look for it on the outer network.
+    private suspend fun seek(lan: Lan, away: Set<String>, host: (Socket, String) -> Unit) {
+        var complete = elapsedRealtime()
+        var swept: Long? = null
+        while (true) {
+            delay(3000)
+            try {
+                val now = elapsedRealtime()
+                if (vault.phones().size <= parentAccess.connected.value.size) { complete = now; continue }
+                for (address in away.toList()) {
+                    val socket = Socket()
+                    if (runCatching { lan.connect(socket, Endpoint(address,PARENT_PORT), 600) }.isSuccess) host(socket,address)
+                    else socket.close()
+                }
+                // Search eagerly after a loss, then slow down for a parent that is simply not in use.
+                val pause = if (now - complete < 600000) 15000 else 60000
+                if (swept == null || now - swept >= pause) {
+                    lan.sweep(PARENT_PORT) { socket, endpoint -> host(socket,endpoint.host) }
+                    swept = elapsedRealtime()
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { android.util.Log.w("LocalMonitor", "Search failed: ${e.javaClass.simpleName}") }
+        }
+    }
+
+    // Dial the baby and wait for its call at the same time. The first connection wins.
+    // The endpoint is null when the baby called, because that address cannot be dialed.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun meet(lan: Lan, peer: Peer): Pair<Socket, Endpoint?> = coroutineScope {
+        val result = CompletableDeferred<Pair<Socket, Endpoint?>>()
+        val dialing = java.util.concurrent.atomic.AtomicReference<Socket>()
+        fun offer(socket: Socket, endpoint: Endpoint?) {
+            if (!result.complete(socket to endpoint)) socket.close()
+        }
+        val answer = launch(Dispatchers.IO) {
+            lan.listen(PARENT_PORT).use { listener ->
+                while (isActive && lan.current()) {
+                    val socket = try { listener.accept() } catch (_: SocketTimeoutException) { continue }
+                    offer(socket,null)
+                    return@launch
+                }
+            }
+            result.completeExceptionally(java.io.IOException("Wi-Fi changed"))
+        }
+        val dial = launch(Dispatchers.IO) {
+            var attempt = 0
+            var swept: Long? = null
+            while (isActive) {
+                val manual = Monitor.manual.trim()
+                val socket = Socket()
+                try {
+                    val endpoint = if (manual.isNotEmpty()) {
+                        require('|' in manual)
+                        Endpoint(manual.substringBeforeLast('|'), manual.substringAfterLast('|').toInt())
+                    } else {
+                        // Return straight to an address that just worked. If that fails, the next
+                        // attempt discovers again, then falls back to the saved address.
+                        val direct = lastEndpoint.also { lastEndpoint = null }
+                        direct ?: lan.find(peer.id) ?: peer.address
+                    }
+                    dialing.set(socket)
+                    lan.connect(socket, endpoint)
+                    offer(socket, endpoint)
+                    return@launch
+                } catch (e: CancellationException) { socket.close(); throw e }
+                catch (_: Exception) { socket.close() }
+                // The baby may have a new address on the outer network.
+                if (manual.isEmpty() && attempt > 0 && swept.let { it == null || elapsedRealtime() - it > 30000 }) {
+                    lan.sweep(STREAM_PORT, ::offer)
+                    swept = elapsedRealtime()
+                }
+                val deadline = elapsedRealtime() + retryDelay(attempt++)
+                while (!Monitor.retry && elapsedRealtime() < deadline) delay(100)
+                Monitor.retry = false
+            }
+        }
+        try { result.await() }
+        catch (e: CancellationException) {
+            // Do not leak a connection that arrived just as monitoring stopped.
+            if (!result.completeExceptionally(e)) runCatching { result.getCompleted().first.close() }
+            throw e
+        } finally {
+            answer.cancel()
+            dial.cancel()
+            // Unblock a dial in progress, unless it is the connection that won.
+            val won = runCatching { result.getCompleted().first }.getOrNull()
+            dialing.get()?.takeIf { it !== won }?.close()
         }
     }
 
@@ -74,20 +181,14 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
         val saved = vault.read(PARENT)
         val peer = Peer.unpack(saved ?: requireNotNull(vault.read("pending")))
         val lan = Lan(context)
-        val manual = Monitor.manual.trim()
-        val address = if (manual.isNotEmpty()) {
-            require('|' in manual)
-            Endpoint(manual.substringBeforeLast('|'), manual.substringAfterLast('|').toInt())
-        } else lan.find(peer.id) ?: lastEndpoint ?: peer.address
-        val socket = Socket()
+        val (socket, address) = meet(lan,peer)
         guarded(socket, lan) { extend ->
-            lan.connect(socket, address)
+            lan.address(socket.inetAddress.hostAddress!!)
             val wire = secure(socket, tls(pin = peer.pin), true)
             val session = wire.authenticate(peer.credentials).number()
-            if (saved == null) {
-                vault.save(PARENT, peer.pack())
-                vault.save("pending", null)
-            }
+            val endpoint = address ?: peer.address
+            if (saved == null || endpoint != peer.address) vault.save(PARENT, peer.at(endpoint).pack())
+            if (saved == null) vault.save("pending", null)
             lastEndpoint = address
             health.begin(session,elapsedRealtime())
             coroutineScope {
@@ -108,10 +209,11 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
     }
 
     private suspend fun receive(wire: Wire, health: Health, extend: () -> Unit) = coroutineScope {
-        val frames = Channel<AudioFrame>(6)
         val queued = java.util.concurrent.atomic.AtomicInteger()
+        // A burst beyond the limit skips forward. The gap restarts playout, not the session.
+        val frames = Channel<AudioFrame>(LIVE_QUEUE, BufferOverflow.DROP_OLDEST) { queued.decrementAndGet() }
         val samples = mutableListOf<Double>()
-        var firstTime = -1L
+        val lateness = Lateness()
         launch {
             while (isActive) {
                 wire.send(Kind.PING, longBytes(elapsedRealtime()))
@@ -126,7 +228,6 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                     // On mode changes discard queued samples from the previous output path.
                     while (frames.tryReceive().isSuccess) { queued.decrementAndGet() }
                     state.update { it.copy(passing = options.mode == Mode.CONTINUOUS) }
-                    var lastRefill: Long? = null
                     while (isActive) {
                         health.buffering()
                         val gate = Gate()
@@ -144,17 +245,20 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                             }
                         }
                         try {
-                            pipeline.playStream({ audio.speaker({ health.playback(elapsedRealtime()) }, health::buffering) { route ->
+                            pipeline.playStream({ audio.speaker({ health.playback(elapsedRealtime()) }, health::buffering, LIVE_PRIME) { route ->
                                 state.update { it.copy(route = route) }
-                            } }, filtered, prime = 6)
+                            } }, filtered, prime = LIVE_PRIME)
                             break
                         } catch (e: AudioFailure) {
-                            val now = elapsedRealtime()
                             android.util.Log.w("LocalMonitor", "Playback fault: ${e.fault}")
-                            if (e.fault != Fault.UNDERRUN || now - (lastRefill ?: -5000L) < 2000) throw e
-                            // A single jitter burst requires fresh playout, not a new TLS handshake.
-                            lastRefill = now
-                            while (frames.tryReceive().isSuccess) { queued.decrementAndGet() }
+                            // Jitter or a new speaker needs fresh playout at once. For a call, muted volume
+                            // or a device error keep trying. The connection itself is fine, and the
+                            // watchdog still alarms if sound does not return.
+                            if (e.fault != Fault.UNDERRUN && e.fault != Fault.ROUTE) {
+                                health.buffering()
+                                delay(1000)
+                            }
+                            while (queued.get() > LIVE_PRIME && frames.tryReceive().isSuccess) queued.decrementAndGet()
                         }
                     }
                 }
@@ -169,7 +273,7 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                 Kind.PING -> wire.send(Kind.PONG, body)
                 Kind.PONG -> {
                     val rtt = now - body.number()
-                    require(rtt in 0..2000)
+                    require(rtt in 0..5000)
                     state.update { it.copy(rtt = rtt) }
                     extend()
                 }
@@ -185,9 +289,7 @@ class Stream(private val context: Context, private val notify: (Warning?) -> Uni
                 Kind.AUDIO -> {
                     val frame = AudioCodec.read(packet(kind, body).inputStream())
                     val offset = now - frame.captureNs / 1000000
-                    if (firstTime == -1L) firstTime = offset
-                    require(offset - firstTime < 250)
-                    firstTime = minOf(firstTime, offset)
+                    check(lateness.update(offset, now) < MAX_LATE_MS) { "Audio too late" }
                     health.raw(frame.sequence, now)
                     val db = levels(frame.pcm).rms
                     if (detector.detect(db, now, Monitor.settings.value)) notify(null)

@@ -95,9 +95,11 @@ class ParentAccess {
 
     @Synchronized fun join(credentials: ByteArray,socket: Closeable,load: () -> ByteArray?): String {
         val id = Parents.read(load()).authenticate(credentials)
-        check(id !in sockets)
-        sockets[id] = socket
+        // After a Wi-Fi change the old connection can linger for seconds. The same
+        // authenticated phone returning replaces it instead of being refused.
+        val previous = sockets.put(id,socket)
         online.value = sockets.keys.toSet()
+        previous?.close()
         return id
     }
 

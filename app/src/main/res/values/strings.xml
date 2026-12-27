@@ -37,8 +37,8 @@
     <string name="start_monitor">Start monitoring</string>
     <string name="permissions">Allow permissions</string>
     <string name="test_alarm">Test alarm</string>
-    <string name="ack">Silence alarm for 30 seconds</string>
-    <string name="snoozed">Alarm repeats in %1$d s</string>
+    <string name="ack">Silence alarm for 10 minutes</string>
+    <string name="snoozed">Alarm silenced for %1$d min</string>
     <string name="retry">Retry now</string>
     <string name="pair">Show pairing code</string>
     <string name="code">Pairing code</string>
@@ -224,7 +224,7 @@
     <string name="name">Room or device name</string>
     <string name="apply">Save</string>
     <string name="switch_help">This stops monitoring first. Pairings stay private to each role. Start the new session manually.</string>
-    <string name="alarm_help">During a fault, silence the alarm for 30 seconds. It repeats if the fault continues.</string>
+    <string name="alarm_help">During a fault, silence the alarm for 10 minutes. It repeats if the fault continues.</string>
     <string name="last_known">Last known</string>
     <string name="charging">Charging</string>
     <string name="plugged">Plugged in</string>
@@ -232,7 +232,7 @@
     <string name="start_pair">Tap to set up pairing</string>
     <string name="activity_level">Room sound level</string>
     <string name="retry_count">Reconnect attempts</string>
-    <string name="delay_help">Sound activation delays room audio by %1$d ms to preserve the start of sounds. Alarms are immediate.</string>
+    <string name="delay_help">Sound activation delays room audio by %1$d ms to preserve the start of sounds.</string>
     <string name="no_delay">Pre-buffer off. Short sounds may be cut off.</string>
     <string name="invalid_noise">Room calibration is invalid. Using Continuous. Calibrate again in Listening.</string>
     <string name="test_vox">Speak softly by the baby phone. If playback stays quiet, move towards Quiet sounds and try again.</string>
@@ -265,7 +265,9 @@
     <string name="preview_busy">Previews pause during a monitoring alarm.</string>
     <string name="notify_event">Enable this alert</string>
     <string name="restore_help">Plays once after an alarm clears and live audio is stable.</string>
-    <string name="critical_help">Failure alarms repeat every eight seconds. Critical battery alerts play once per threshold crossing.</string>
+    <string name="alarm_after">Alarm after</string>
+    <string name="alarm_after_help">How long sound may be gone before the alarm. The app keeps trying to reconnect and shows the problem on screen right away.</string>
+    <string name="critical_help">Failure alarms repeat every minute. Critical battery alerts play once per threshold crossing.</string>
     <string name="sound_unavailable">Android could not open this notification setting.</string>
     <string name="playback_failure">Playback failure</string>
     <string name="wait_baby">Start the baby phone to connect.</string>
@@ -303,7 +305,7 @@
     <string name="check_sound_help">Ask someone to talk near it, or leave some music playing there.</string>
     <string name="check_sound_trouble">Turn this phone up with the volume buttons. Check that no headphones or Bluetooth speaker are connected.</string>
     <string name="check_alarm">Can you hear the alarm?</string>
-    <string name="check_alarm_help">It sounds when the baby phone stops sending sound.</string>
+    <string name="check_alarm_help">It sounds when there has been no sound from the baby phone for a few minutes.</string>
     <string name="check_alarm_trouble">Raise the alarm volume and turn off Do Not Disturb, then test again.</string>
     <string name="heard">Yes, I hear it</string>
     <string name="not_heard">No</string>

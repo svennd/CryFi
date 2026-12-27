@@ -1,5 +1,14 @@
 # Validation log and acceptance plan
 
+## Dropouts and routed subnets
+
+JVM tests cover a 280 ms stall within the playback buffer, a parent queue filling up, clock drift over ten hours, a returning parent replacing its old session, a baby that opens the connection, the limits of the network search, the alarm delay, private address rules, the port fallback and saving a new baby address. Nothing in this section has run on a phone yet. Install the build on both phones, then check:
+
+1. Listen for an hour with both screens locked. Watch the reconnect count in Diagnostics and `adb logcat -s LocalMonitor` for the reason of any interruption.
+2. Move the parent between both Wi-Fi networks while listening. Confirm that audio returns by itself, with the baby phone on the inner and then on the outer network.
+3. Turn off the baby phone's Wi-Fi. Confirm that the loss alarm sounds after the chosen delay with the parent locked.
+4. Compare overnight battery use on the unplugged parent. Monitoring now keeps the processor awake.
+
 ## Simplified status, alarms and pairing
 
 JVM tests cover the status shown before live sound, the shared alarm wording, the pairing border colors and the one-time listening-started sound. Every screen was rendered off-screen with simulated readings, see [the screen review](screens/README.md). On real phones, still check that the QR code scans with its colored border, that both phones confirm the pairing and start from there, that the volume buttons change the baby sound, that the first session asks about the sound and the alarm, that **Listening started** plays once per session, and that a locked parent shows **Check on your baby** in the alarm notification.
@@ -77,8 +86,8 @@ On an unpaired parent, check camera denial and the explanation shown, a successf
 Repeat after investigating the intermittent failures. Test actual Wi-Fi loss with the parent locked, unplugged operation and the full overnight duration. Use the actual pair and repeat on API 26 and a current release where available. Record device models, OS, power policy, output route, DND, notification channel configuration and times. Use a separate supervision method throughout testing.
 
 1. Install the normal debug APK on both phones. Check first-run permission denial and grant, local speech test, QR pairing, bad code, expiry, cancellation and removal. Check lost acknowledgement retry. Verify that no unpaired microphone frames are sent.
-2. Start both roles on the same subnet. Disconnect WAN. Test DNS-SD and manual addresses with multicast blocked. Check isolation, VPN and Wi-Fi loss, no cellular fallback, re-addressing and reauthentication. Measure continuous delay with a common external clock and an audible impulse. Target under 300 ms on a healthy LAN.
-3. Lock both screens. Turn off baby Wi-Fi, then force-stop the baby app separately. Measure from disruption to audible parent alarm, targeting five seconds. Verify vibration, lock-screen warning, 30-second acknowledgement, repeated warning and three seconds of stable recovery. Check stale buffers on reconnect. Force-stop the parent to demonstrate the missing-alarm limitation.
+2. Start both roles on the same subnet. Disconnect WAN. Test DNS-SD and manual addresses with multicast blocked. Check isolation, VPN and Wi-Fi loss, no cellular fallback, re-addressing and reauthentication. Measure continuous delay with a common external clock and an audible impulse. Expect about 300 to 500 ms on a healthy LAN, by design.
+3. Lock both screens. Turn off baby Wi-Fi, then force-stop the baby app separately. Measure from disruption to audible parent alarm, targeting the chosen alarm delay. Verify vibration, lock-screen warning, 10-minute acknowledgement, repeated warning and three seconds of stable recovery. Check stale buffers on reconnect. Force-stop the parent to demonstrate the missing-alarm limitation.
 4. Interrupt just heartbeat, capture, or playback with a controlled test build. Check privacy toggles, muted media, route changes, calls, audio focus, DND and notification denial. Confirm true silence and a closed gate do not trigger disconnect. Check charger removal, charging versus plugged idle, falling charge, 20% and 10% crossings and unknown battery fields.
 5. Calibrate with fan noise, short impulses, silence and sustained noise. Check adaptive threshold, attenuation, short and quiet events, delayed onset, bypass, raw activity cooldown, no baseline drift, calibration interruption and reconnect. Verify the default remains continuous on a fresh install.
 6. For the provisioning APK test an authorized USB phone, locked phone, revoked debugging, missing permissions, expired request and result cleanup. Check pairing, status and diagnostics, unplug USB during monitoring and verify continued operation. Repeat with the ordinary APK to verify exclusion.

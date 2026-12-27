@@ -87,7 +87,7 @@ class VoxTest {
 
     @Test fun watchdogsRemainIndependentWithSilentOutput() {
         for (failure in listOf(Phase.AUDIO,Phase.OUTPUT,Phase.HEARTBEAT)) {
-            val h = Health(0)
+            val h = Health(0) { 4800 }
             h.begin(1,0)
             val gate = Gate()
             for (i in 0..400) {

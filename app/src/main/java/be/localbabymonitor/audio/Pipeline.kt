@@ -37,6 +37,9 @@ fun levels(pcm: ShortArray): Levels {
     return Levels(db(sqrt(energy / pcm.size)), db(peak.toDouble()))
 }
 
+// One second, enough for a slow phone that briefly stops scheduling the app.
+const val CAPTURE_FRAMES = 50
+
 class Pipeline(private val nowNs: () -> Long) {
     private suspend fun transfer(buffer: ShortArray, failure: Fault,
                                  io: (ShortArray, Int, Int) -> Int) {
@@ -56,7 +59,7 @@ class Pipeline(private val nowNs: () -> Long) {
     suspend fun capture(open: () -> Source, frames: Int = Int.MAX_VALUE, consume: suspend (AudioFrame) -> Unit) =
         coroutineScope {
             val dropped = AtomicInteger()
-            val queue = Channel<AudioFrame>(8, BufferOverflow.DROP_OLDEST) { dropped.incrementAndGet() }
+            val queue = Channel<AudioFrame>(CAPTURE_FRAMES, BufferOverflow.DROP_OLDEST) { dropped.incrementAndGet() }
             val producer = launch(Dispatchers.IO) {
                 try {
                     open().use { source ->
@@ -72,7 +75,11 @@ class Pipeline(private val nowNs: () -> Long) {
                 }
             }
             try {
-                for (frame in queue) consume(frame)
+                for (frame in queue) {
+                    consume(frame)
+                    // Only a consumer that stays stuck is a fault, not rare drops over a whole night.
+                    dropped.set(0)
+                }
                 producer.join()
             } finally {
                 producer.cancel()
@@ -80,14 +87,17 @@ class Pipeline(private val nowNs: () -> Long) {
             }
         }
 
-    // Prime with 80–120 ms. Keep at most 200 ms outstanding, including AudioTrack.
+    // Local replay primes 80 ms and live audio 300 ms. Outstanding audio, including
+    // AudioTrack, stays within 200 ms or 60 ms above the primed amount.
     suspend fun replay(open: () -> Sink, frames: List<ByteArray>) {
         require(frames.size >= 4)
         playStream(open, frames.asFlow().map { AudioCodec.read(it.inputStream()) })
     }
 
     suspend fun playStream(open: () -> Sink, incoming: Flow<AudioFrame>, prime: Int = 4) {
-        require(prime in 4..6)
+        require(prime in 4..25)
+        val outstanding = maxOf(10, prime + 3)
+        val patience = maxOf(250, prime * 30) * 1_000_000L
         open().use { sink ->
             var lastHead = 0L
             var previous = 0
@@ -112,12 +122,12 @@ class Pipeline(private val nowNs: () -> Long) {
             incoming.collect { frame ->
                 val arrival = nowNs()
                 lastSequence?.let {
-                    if (frame.sequence != it + 1 || arrival - lastArrival > 250_000_000L)
+                    if (frame.sequence != it + 1 || arrival - lastArrival > patience)
                         throw AudioFailure(Fault.UNDERRUN)
                 }
                 lastSequence = frame.sequence
                 lastArrival = arrival
-                awaitHead((index - 9) * SAMPLES)
+                awaitHead((index + 1 - outstanding) * SAMPLES)
                 transfer(frame.pcm, Fault.OUTPUT, sink::write)
                 if (++index == prime.toLong()) {
                     sink.play()

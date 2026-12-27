@@ -43,6 +43,7 @@ class MonitorService : Service() {
     private lateinit var manager: NotificationManager
     private val state = Monitor.state
     private var running = false
+    private val awake by lazy { Awake(this) }
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             Monitor.localPower.value = intent.power()
@@ -80,9 +81,10 @@ class MonitorService : Service() {
             return START_NOT_STICKY
         }
         running = true
+        awake.acquire()
         Monitor.retry = false
         state.value = Snapshot(role, Phase.STARTING)
-        val health = Health(elapsedRealtime())
+        val health = Health(elapsedRealtime()) { Monitor.settings.value.alarmMinutes * 60000L }
         Monitor.health = health
         worker.launch {
             combine(state, Monitor.settings) { snapshot, settings ->
@@ -120,7 +122,7 @@ class MonitorService : Service() {
                     if (role == Role.BABY) session.serve() else session.listen(health)
                 } catch (e: CancellationException) { throw e }
                 catch (e: AudioFailure) { reason = if (e.fault == Fault.INPUT) Phase.MIC else Phase.OUTPUT }
-                catch (e: Exception) { android.util.Log.w("LocalMonitor", "Session ended: ${e.javaClass.simpleName}") }
+                catch (e: Exception) { android.util.Log.w("LocalMonitor", "Session ended: ${e.javaClass.simpleName} ${if (e is IllegalStateException) e.message else ""}") }
                 ensureActive()
                 if (role == Role.PARENT) {
                     health.disconnect(reason)
@@ -147,6 +149,7 @@ class MonitorService : Service() {
 
     override fun onDestroy() {
         worker.cancel()
+        awake.close()
         unregisterReceiver(receiver)
         manager.cancel(2)
         Monitor.health = null
@@ -179,7 +182,7 @@ suspend fun Context.watchdog(health: Health, manager: NotificationManager, state
             val message = getString(R.string.status_line,getString(status.title),getString(status.detail))
             manager.notify(2,alertNotice(event,message).setOngoing(true).build())
             posted = event
-            next = now + 8000
+            next = now + 60000
         }
         delay(100)
     }

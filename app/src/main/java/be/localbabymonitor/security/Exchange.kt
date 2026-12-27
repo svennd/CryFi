@@ -14,6 +14,7 @@ const val PAIRING_MS = 300000L
 
 class Peer(val pin: ByteArray, val credentials: ByteArray, val address: Endpoint, val identifier: ByteArray) {
     val id get() = encode(identifier)
+    fun at(endpoint: Endpoint) = Peer(pin, credentials, endpoint, identifier)
     fun pack() = pin + credentials + identifier + "${address.host}|${address.port}".toByteArray()
     companion object {
         fun unpack(data: ByteArray): Peer {
@@ -68,14 +69,16 @@ suspend fun pair(context: Context, ticket: Ticket) {
     val vault = Vault(context)
     check(vault.read(PARENT) == null)
     val peer = Peer(ticket.pin, randomBytes(48), Endpoint(ticket.host, ticket.port), ticket.identifier)
+    // The invitation port closes after pairing. Remember where monitoring will listen.
+    val record = peer.at(Endpoint(ticket.host, STREAM_PORT)).pack()
     val lan = Lan(context)
     val socket = Socket()
     guarded(socket, lan) {
         lan.connect(socket, peer.address)
         val wire = secure(socket, tls(pin = peer.pin), true)
-        vault.save("pending", peer.pack())
+        vault.save("pending", record)
         wire.authenticate(peer.credentials, ticket.token)
-        vault.save(PARENT, peer.pack())
+        vault.save(PARENT, record)
         vault.save("pending", null)
     }
 }

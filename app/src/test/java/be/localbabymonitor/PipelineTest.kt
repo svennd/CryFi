@@ -2,6 +2,7 @@ package be.localbabymonitor
 
 import be.localbabymonitor.audio.*
 import be.localbabymonitor.transport.*
+import be.localbabymonitor.service.LIVE_PRIME
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import org.junit.Assert.*
@@ -71,8 +72,26 @@ class PipelineTest {
 
     @Test fun invalidPrimeCannotOpenOutput() {
         assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { pipeline.playStream({ error("unexpected open") }, emptyFlow(), prime = 11) }
+            runBlocking { pipeline.playStream({ error("unexpected open") }, emptyFlow(), prime = 26) }
         }
+    }
+
+    @Test fun livePlaybackRidesOutAStallWithinItsBuffer() = runBlocking {
+        var clock = 0L
+        val output = object : Output() {
+            override fun write(buffer: ShortArray, offset: Int, count: Int): Int {
+                repeat(count) { samples.add(buffer[offset + it]) }
+                return count
+            }
+        }
+        Pipeline { clock }.playStream({ output }, flow {
+            repeat(40) {
+                if (it == 20) clock += 280_000_000L
+                emit(frame(it))
+            }
+        }, prime = LIVE_PRIME)
+        assertEquals(LIVE_PRIME * SAMPLES, output.startedAt)
+        assertEquals(40 * SAMPLES, output.head)
     }
 
     @Test fun failedReadDoesNotInventAudio() {
@@ -103,7 +122,7 @@ class PipelineTest {
     @Test fun slowConsumerTriggersOverrun() {
         val input = Input()
         val error = assertThrows(AudioFailure::class.java) {
-            runBlocking { pipeline.capture({ input }, 40) { awaitCancellation() } }
+            runBlocking { pipeline.capture({ input }, CAPTURE_FRAMES + 20) { awaitCancellation() } }
         }
         assertEquals(Fault.OVERRUN, error.fault)
         assertTrue(input.closed)

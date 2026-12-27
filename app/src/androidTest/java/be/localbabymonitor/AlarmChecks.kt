@@ -12,7 +12,7 @@ import be.localbabymonitor.transport.SAMPLES
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** Explicit opt-in on a spare phone. Exercise the service alarm loop with simulated progress. */
+/** Uses a short alarm delay. Explicit opt-in on a spare phone. Exercise the service alarm loop with simulated progress. */
 fun lockedAlarmChecks(context: Context, skipHeartbeat: Boolean): String = runBlocking {
     val manager = context.channels()
     val keyguard = context.getSystemService(KeyguardManager::class.java)
@@ -23,7 +23,7 @@ fun lockedAlarmChecks(context: Context, skipHeartbeat: Boolean): String = runBlo
         check(keyguard.isKeyguardLocked) { "Lock test device before starting" }
         val state = MutableStateFlow(Snapshot(Role.PARENT,Phase.STARTING))
         val start = elapsedRealtime()
-        val h = Health(start)
+        val h = Health(start) { 4800 }
         h.begin(1,start)
         val gate = Gate()
         val settings = Settings(mode = Mode.VOX)
